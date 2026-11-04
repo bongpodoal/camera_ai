@@ -1,5 +1,5 @@
 % depthtest 스크린샷 10장(촬영 순서 = 1m~10m)을 거리 2개씩 figure 5개에 위아래로 배치
-if ~exist('srcDir','var'), srcDir = '/Volumes/T7/depthtest'; end
+if ~exist('srcDir','var'), srcDir = fullfile(fileparts(mfilename('fullpath')),'data','depthtest'); end
 if ~exist('outDir','var'), outDir = fileparts(mfilename('fullpath')); end
 d = dir(fullfile(srcDir,'Screenshot from *.png'));
 d = d(~startsWith({d.name},'.'));

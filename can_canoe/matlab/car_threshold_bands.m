@@ -2,7 +2,7 @@
 % 임계값 10개 = 무지개색 (0.05 빨강 -> 0.95 보라). 박스 색 = 그 박스가 통과하는 가장 높은 임계값. depth 가 찍힌 이미지에서 차 2대 이상인 프레임 3장을 골라 비교
 % 실행: MATLAB 명령창에서 car_threshold_bands   (터미널: matlab -batch "run('car_threshold_bands.m')")
 %   runDir, outDir, seqs 를 먼저 지정하면 그 값을 쓴다 (seqs 를 안 주면 자동으로 3장 선택)
-if ~exist('runDir','var'), runDir = '/Volumes/T7/camera_ai/can_canoe/runs/20261027_objthr_90s'; end
+if ~exist('runDir','var'), runDir = fullfile(fileparts(mfilename('fullpath')),'data','runs','20261027_objthr_90s'); end
 if ~exist('outDir','var'), outDir = fileparts(mfilename('fullpath')); end
 if usejava('desktop'), vis = 'on'; else, vis = 'off'; end
 T = 0.05:0.10:0.95;  n = numel(T);   % 임계값 10개

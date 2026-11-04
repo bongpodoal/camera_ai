@@ -3,7 +3,7 @@
 % 1차 촬영은 빨간불 위주, 2차는 초록불 위주라 빨강은 1차에서, 초록은 2차에서 프레임 3장씩 고른다. 노랑은 표본이 적어 개수 표에만 넣는다.
 % 실행: MATLAB 명령창에서 tl_threshold_bands   (터미널: matlab -batch "outDir=pwd; run('tl_threshold_bands.m')")
 %   baseDir(촬영 폴더들이 있는 곳), outDir 을 먼저 지정하면 그 값을 쓴다
-if ~exist('baseDir','var'), baseDir = '/Volumes/T7/camera_ai/can_canoe/runs'; end
+if ~exist('baseDir','var'), baseDir = fullfile(fileparts(mfilename('fullpath')),'data','runs'); end
 if ~exist('outDir','var'), outDir = fileparts(mfilename('fullpath')); end
 if usejava('desktop'), vis = 'on'; else, vis = 'off'; end
 T = 0.05:0.10:0.95;  n = numel(T);   % 임계값 10개

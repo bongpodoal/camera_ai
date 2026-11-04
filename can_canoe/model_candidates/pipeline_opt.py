@@ -5,6 +5,7 @@
                     | stereo:옵션,옵션…    (StereoDepth 노드 직접. 옵션: res=400|480|720  lr=0|1  sub=0|1  ext=0|1  med=0|3|5|7  fps=숫자)
 NN 설정 --nn "스레드,NCE,SHAVE" (0 = 기본). 예) --nn 1,2,0
 예) python3 pipeline_opt.py --depth node:FAST_ACCURACY --nn 2,0,0 --fps 5 --seconds 30
+672x384 블롭) python3 pipeline_opt.py --archive X_6shave.blob --size 672,384 --nn 2,1,0 --fps 5 --seconds 60
 깊이 정렬은 can_demo 와 같이 카메라 별도 출력(512x288)에 맞춘다.
 """
 import argparse
@@ -18,19 +19,25 @@ from measure_log import LOG_DIR, append_row, git_state, link_mbps, now_iso
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--archive", default=str(Path.home() / "camera_ai/a_yolom/05_nnarchive/a_yolom_n_cam01_ft1-512x288-6shave.tar.xz"))
+ap.add_argument("--size", default="512,288", help="신경망 입력 W,H. 672 블롭이면 672,384 (깊이 정렬 크기도 이 값을 따른다)")
 ap.add_argument("--depth", default="none")
 ap.add_argument("--nn", default="0,0,0")
 ap.add_argument("--fps", type=float, default=5)
 ap.add_argument("--seconds", type=float, default=30)
 ap.add_argument("--ip", default="169.254.1.222")
 a = ap.parse_args()
-W, H = 512, 288
+W, H = (int(x) for x in a.size.split(","))
 start_time, link0 = now_iso(), link_mbps()
 th, nce, shv = (int(x) for x in a.nn.split(","))
 device = dai.Device(dai.DeviceInfo(a.ip))
 with dai.Pipeline(device) as p:
     cam = p.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A)
-    net = p.create(dai.node.NeuralNetwork).build(cam, dai.NNArchive(a.archive), fps=a.fps)
+    if a.archive.endswith(".blob"):                    # 블롭이면 최소 NNArchive 로 감싼다 (can_demo 와 같은 방식)
+        from chip_bench import wrap_blob
+        archive = dai.NNArchive(str(wrap_blob(a.archive, W, H)[0]))
+    else:
+        archive = dai.NNArchive(a.archive)
+    net = p.create(dai.node.NeuralNetwork).build(cam, archive, fps=a.fps)
     net.input.setMaxSize(1)
     net.input.setBlocking(False)
     if th:
