@@ -304,10 +304,21 @@ def main(argv=None):
     ap.add_argument("--mode", choices=("debug", "vehicle"), default="debug",
                     help="debug: 박스 그린 이미지·깊이 PNG·검출 CSV 저장 (개발 확인용) / vehicle: 저장·그리기 없이 CAN 송신과 요약만 (실차용)")
     ap.add_argument("--save-every", type=float, default=1.0, help="--raw on 일 때 이미지 저장 간격(초)")
+    ap.add_argument("--v18-region", choices=("on", "off"), default="off",
+                    help="a_yolom_n --mode debug --video on: debug 화면에 v18 주행 가능 영역·박스·탑뷰를 그린다 (기본 off = 기존 동작). 깊이는 Raw 끔에서도 쓰고 깊이 PNG 도 저장. 시간은 v18_log.csv")
+    ap.add_argument("--v18-dir", help="--v18-region on: v18 python_port 폴더 (region_v18.py·lane_extract_v18.py 가 있는 곳)")
+    ap.add_argument("--cam-height-m", type=float, help="--v18-region on: 카메라 설치 높이(m, 지면~렌즈). 기본값 없음 (실측 필요)")
+    ap.add_argument("--cam-pitch-deg", type=float, help="--v18-region on: 카메라 아래로 기운 피치(도). 기본값 없음 (실측 필요)")
     ap.add_argument("--fake", action="store_true", help="카메라 없이 가짜 입력 (검증용)")
     ap.add_argument("--fake-ppm", type=float, default=0.0, help="--fake 일 때 카메라 시계를 이만큼(ppm) 빠르게")
     ap.add_argument("--out-dir", required=True)
     a = ap.parse_args(argv)
+    if a.v18_region == "on":
+        missing = [n for n, v in (("--v18-dir", a.v18_dir), ("--cam-height-m", a.cam_height_m), ("--cam-pitch-deg", a.cam_pitch_deg)) if v is None]
+        if missing:
+            ap.error("--v18-region on 에는 " + ", ".join(missing) + " 이(가) 필요하다 (카메라 설치 높이·피치는 기본값 없이 실측값을 줘야 한다)")
+        if a.model != "a_yolom_n" or a.mode != "debug" or a.video != "on" or a.fake:
+            ap.error("--v18-region on 은 --model a_yolom_n --mode debug --video on 이 필요하고 --fake 와는 쓸 수 없다")
 
     out = Path(a.out_dir).expanduser()
     out.mkdir(parents=True, exist_ok=True)
@@ -436,11 +447,14 @@ def main(argv=None):
                     for i, e in enumerate(ext_r):
                         for m in oak_full.det_pos_messages(seq_r, i, e):
                             send(m)
+            f["save_ms"] = ""
             if f["frame"] is not None and now - last_save >= a.save_every:
                 import cv2
+                t_save = time.perf_counter()
                 cv2.imwrite(str(out / "images" / f"{f['seq']:06d}.jpg"), f["frame"])
                 if f.get("depth_frame") is not None:
                     cv2.imwrite(str(out / "images" / f"{f['seq']:06d}_depth.png"), f["depth_frame"])   # 16비트 깊이(mm)
+                f["save_ms"] = round((time.perf_counter() - t_save) * 1000, 2)   # images/ jpg+깊이 png 저장 시간 (저장 안 한 프레임은 빈칸)
                 last_save = now
             f["frame"] = f["depth_frame"] = None
             f["n_det"] = len(f["dets"])
@@ -463,13 +477,13 @@ def main(argv=None):
     if a.log_files == "all":
         with open(out / "frames.csv", "w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["model", "raw", "seq", "t_send_s", "dev_t_s", "edge_ms", "pc_ms", "post_ms", "raw_bytes", "depth_bytes", "n_objects"])
+            w.writerow(["model", "raw", "seq", "t_send_s", "dev_t_s", "edge_ms", "pc_ms", "post_ms", "raw_bytes", "depth_bytes", "n_objects", "save_ms"])
             for r in rows:
                 edge = source.edge_by_seq.get(r["seq"])
                 w.writerow([a.model, a.raw, r["seq"], f"{r['t_send']:.6f}", f"{r['dev_t']:.6f}",
                             edge if edge is not None else "",
                             round(r["total_ms"] - edge, 2) if edge is not None else "",
-                            round(r["post_ms"], 2), r["raw_bytes"], r.get("depth_bytes", 0), r["n_det"]])
+                            round(r["post_ms"], 2), r["raw_bytes"], r.get("depth_bytes", 0), r["n_det"], r.get("save_ms", "")])
     if a.mode == "debug":
         with open(out / "detections.csv", "w", newline="") as fh:
             w = csv.writer(fh)

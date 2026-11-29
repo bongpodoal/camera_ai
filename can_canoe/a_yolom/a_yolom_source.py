@@ -175,8 +175,9 @@ class ModelIO:
 class Processor:
     """원시 출력(이름 → 배열) → 검출 + 차선/주행영역 요약 (+ Raw 켬이면 AI 결과 기록). 카메라 없이도 시험할 수 있게 분리했다."""
 
-    def __init__(self, variant, w, h, conf=0.25, iou=0.7, max_dets=8, min_pixels=SEG_MIN_PIXELS, raw_logger=None):
+    def __init__(self, variant, w, h, conf=0.25, iou=0.7, max_dets=8, min_pixels=SEG_MIN_PIXELS, raw_logger=None, want_p=False):
         self.variant, self.w, self.h, self.conf, self.iou = variant, w, h, conf, iou
+        self.want_p = want_p      # True 면 결과에 차선 확률맵 P 를 담는다 (--v18-region on)
         self.max_dets, self.min_pixels, self.raw_logger = max_dets, min_pixels, raw_logger
         self.info = (1.0, 0, 0, w, h)      # 카메라 프레임을 그대로 신경망에 넣으므로(16:9) 패딩 없음
         self.io = ModelIO(variant, self.info, w, h)
@@ -208,7 +209,11 @@ class Processor:
             seg = (summ.get("lane", none), summ.get("drivable", none))
         if self.raw_logger is not None:
             self.raw_logger.add(raw_ai.candidate_rows(seq, ts_device_s * 1000, cand, self.w, self.h), seg_log, seq, ts_device_s, outs)
-        return dict(dets=dets, seg=seg, post_ms=(time.perf_counter() - t0) * 1000)
+        res = dict(dets=dets, seg=seg, post_ms=(time.perf_counter() - t0) * 1000)
+        if self.want_p:           # v18 영역 표시용: P = sigmoid(lane[1]-lane[0]) (시간은 post_ms 에 넣지 않음)
+            from v18_overlay import lane_probability
+            res["P"] = lane_probability(outs["lane"])
+        return res
 
 
 def draw_debug(frame, dets, masks):
@@ -261,7 +266,7 @@ class DepthCheck:
     깊이는 그 프레임 처리 시점에 가장 최근 도착한 깊이 프레임이라 RGB 와 seq 가 다를 수 있다 (depth_seq 열로 확인, n_depth=0 이면 직전 것 재사용).
     박스별 깊이는 박스 중앙 50 % 영역의 유효(>0) 깊이 중앙값 — 칩이 계산하는 raw_spatial.csv 의 z_mm 와는 별도 값."""
 
-    STATS_COLS = ["seq", "t_recv_s", "depth_seq", "n_depth", "valid_ratio", "zero_ratio", "min_mm", "median_mm", "max_mm", "center_mm"]
+    STATS_COLS = ["seq", "t_recv_s", "depth_seq", "n_depth", "valid_ratio", "zero_ratio", "min_mm", "median_mm", "max_mm", "center_mm", "png_ms"]
     BOX_COLS = ["seq", "index", "label", "conf", "z_host_mm", "valid_ratio_in_box"]
 
     def __init__(self, out_dir, window=True):
@@ -286,7 +291,9 @@ class DepthCheck:
             self.last_depth = depth_msgs[-1]
         dm = self.last_depth
         d = dm.getFrame() if dm is not None else None
+        t_png = time.perf_counter()
         cv2.imwrite(str(self.out / "raw_rgb" / f"{seq:06d}.png"), rgb)
+        png_ms = round((time.perf_counter() - t_png) * 1000, 2)   # raw_rgb PNG 저장 시간
         valid_ratio, center, med_all = 0.0, "", ""
         if d is not None:
             v = d[d > 0]
@@ -295,9 +302,9 @@ class DepthCheck:
             center = self._med(d[h // 2 - 8:h // 2 + 8, w // 2 - 8:w // 2 + 8])[0]
             med_all = int(np.median(v)) if v.size else ""
             self.ws.writerow([seq, f"{t_recv:.6f}", dm.getSequenceNum(), len(depth_msgs), round(valid_ratio, 4), round(1 - valid_ratio, 4),
-                              int(v.min()) if v.size else "", med_all, int(v.max()) if v.size else "", center])
+                              int(v.min()) if v.size else "", med_all, int(v.max()) if v.size else "", center, png_ms])
         else:
-            self.ws.writerow([seq, f"{t_recv:.6f}", "", 0, "", "", "", "", "", ""])
+            self.ws.writerow([seq, f"{t_recv:.6f}", "", 0, "", "", "", "", "", "", png_ms])
         img = drawn
         H, W = img.shape[:2]
         for i, (lab, cf, x1, y1, x2, y2) in enumerate(dets):
@@ -431,7 +438,13 @@ class AYolomSource(_SourceBase):
         if raw and getattr(a, "raw_log", "on") == "on":
             self.raw_logger = RawLog(out_dir, getattr(a, "raw_tensors_every", 0.0), getattr(a, "log_files", "all") == "candidates")
         proc = Processor(self.variant, self.w, self.h, a.conf, 0.7, a.max_dets, getattr(a, "seg_min_pixels", SEG_MIN_PIXELS),
-                         self.raw_logger.logger if self.raw_logger else None)
+                         self.raw_logger.logger if self.raw_logger else None, want_p=getattr(a, "v18_region", "off") == "on")
+        v18 = None
+        if getattr(a, "v18_region", "off") == "on":     # debug 화면에 v18 주행 가능 영역 표시 (옵션을 켰을 때만)
+            from v18_overlay import V18Overlay, read_intrinsics
+            v18 = V18Overlay(a.v18_dir, out_dir, self.w, self.h, read_intrinsics(device, dai, self.w, self.h),
+                             a.cam_height_m, a.cam_pitch_deg, window=not getattr(a, "no_window", False))
+            print("v18 영역 표시 켬:", v18.cam_note)
         dc = None
         if getattr(a, "depth_check", "off") == "on":
             if not (debug and video and video_depth):
@@ -508,9 +521,11 @@ class AYolomSource(_SourceBase):
                         if debug:                              # 디버그 모드: 영상을 변환하고 마스크·박스를 그린다 (실차 모드는 하지 않음 → 후처리 시간 비교용)
                             t_draw = time.perf_counter()
                             rgb = frame_msg.getCvFrame()
-                            frame = draw_debug(rgb.copy() if dc else rgb, res["dets"], proc.last_masks)
+                            frame = draw_debug(rgb.copy() if (dc or v18) else rgb, res["dets"], proc.last_masks)
                             depth_frame = depth_msgs[-1].getFrame() if depth_msgs else None
                             res["post_ms"] += (time.perf_counter() - t_draw) * 1000
+                            if v18 is not None:        # v18: 깨끗한 RGB 위에 영역·박스·탑뷰를 그려 debug 프레임으로 교체 (시간은 v18_log.csv, post_ms 에 안 섞음)
+                                frame = v18.process(seq, res["P"], rgb, res["dets"], depth_msgs)
                             if dc:      # post_ms 에 포함하지 않음 (저장·창 표시 시간은 별도)
                                 frame, depth_frame = dc.process(seq, rgb, frame, depth_msgs, res["dets"], t_pc, total_ms, self.edge_by_seq.get(seq))
                         raw_bytes += depth_bytes
@@ -533,8 +548,11 @@ class AYolomSource(_SourceBase):
                                      depth_bytes=depth_bytes, depth_frame=depth_frame)
                     for buf in edge_q.tryGetAll():
                         self.edge_by_seq[buf.getSequenceNum()] = float(bytes(buf.getData()).decode())
-                    yield dict(seq=seq, dev_t=dev_t, t_pc=t_pc, total_ms=total_ms, post_ms=res["post_ms"], raw_bytes=raw_bytes,
-                               frame=frame, dets=res["dets"], seg=res["seg"], **extra)
+                    item = dict(seq=seq, dev_t=dev_t, t_pc=t_pc, total_ms=total_ms, post_ms=res["post_ms"], raw_bytes=raw_bytes,
+                                frame=frame, dets=res["dets"], seg=res["seg"], **extra)
+                    if v18 is not None and "depth_frame" not in item:      # Raw 끔에서도 깊이 PNG(images/<seq>_depth.png, uint16 mm)를 저장할 수 있게
+                        item["depth_frame"] = depth_frame
+                    yield item
             finally:
                 time.sleep(0.4)
                 if raw:
@@ -545,6 +563,8 @@ class AYolomSource(_SourceBase):
                     self.raw_logger.close()
                 if dc:
                     dc.close()
+                if v18 is not None:
+                    v18.close()
 
 
 class AYolomFake(_SourceBase):
@@ -553,7 +573,7 @@ class AYolomFake(_SourceBase):
     def __init__(self, args):
         super().__init__(args)
         self.variant = variant_of(args.archive or "", getattr(args, "variant", None))
-        self.w, self.h = 512, 288
+        self.w, self.h = input_size_of(args.archive) if args.archive else (512, 288)      # 파일 이름에 NxM 이 없으면 512x288 (기존 동작과 같음)
         self.session = oak_full.fake_session(args.model) if self.raw else None
         self.rng = np.random.default_rng(0)
 
