@@ -51,6 +51,8 @@ GO=시작 bash ~/car_setup/drive_start.sh      # 점검 → 질문 2개 → 실�
 
 ## 주의
 
+- NTRIP 계정은 카메라 PC `~/car_setup/ntrip.env`(권한 600, 저장소 제외)에서 읽는다. 비어 있으면 시작 때 묻는다.
+- 화면(lane_live_viewer) 왼쪽 위: AURIX 0x131 로 지금 제어권을 쥔 기능(카메라/GPS/회피/주차)·VM 상태·소유자 표시.
 - `GPS_MODE=halla` 는 이 폴더에 없는 `~/halla_ws`(한라 GPS 공유본을 이 PC에서 수정·빌드: aurix_bridge `tx_channels`, RViz 목적지 경로 표시)가 있어야 한다. 위성지도는 `~/FMA_ws` 의 rviz_satellite 를 쓴다.
 
 - `ros2_ws/src/lane_nodes/gen/cand/lane_cand.cpp` 는 MATLAB Coder 생성 코드에 카메라 높이·피치 파라미터(`lane_cand_set_camera`)를 손으로 추가했다. 높이 1.2 m 는 MATLAB 원본(0.98 m)과 달라서 MIL 기준과 비트 일치하지 않는다.

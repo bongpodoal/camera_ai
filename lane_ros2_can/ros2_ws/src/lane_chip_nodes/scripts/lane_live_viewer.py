@@ -112,6 +112,7 @@ class Viewer(Node):
         s.create_subscription(Float64MultiArray, '/lane/heading_comp', s.on_hc, 50)
         # 2026-11-29 한라 GPS (GPS_MODE=halla): 0x321 은 버스에서 풀고, 추종 상태는 토픽으로 (latched 라 TRANSIENT_LOCAL)
         s.g321 = None; s.g321_t = None; s.hl = {}
+        s.vm = None; s.vm_t = None   # 2026-11-29 AURIX 0x131 VM 상태 (상태·소유자·제어권 기능)
         lq = QoSProfile(depth=1); lq.durability = DurabilityPolicy.TRANSIENT_LOCAL
         for tp, ty, k in (('/current_waypoint_index1', Int32, 'wp'), ('/rtk_fixed1', Bool, 'rtk'), ('/vehicle_heading_valid1', Bool, 'hv'),
                           ('/jigu/destination/waypoint_number', Int32, 'goal'), ('/jigu/destination/status', String, 'st')):
@@ -123,7 +124,7 @@ class Viewer(Node):
             s.vw = cv2.VideoWriter(s.rec_path, cv2.VideoWriter_fourcc(*'MJPG'), 10.0, (1280, 720))
         if s.show: cv2.namedWindow('lane live', cv2.WINDOW_NORMAL); cv2.resizeWindow('lane live', 1280, 720)
         s.create_timer(0.1, s.render); s.create_timer(1.0, s.bus_rate)
-        s.get_logger().info(f'lane_live_viewer 시작: {s.iface} 0x320·0x321 수신, 축거 {s.L:g} m · 주시 {s.xla:g} m' + (f', 화면 기록 {s.rec_path}' if s.rec_path else ''))
+        s.get_logger().info(f'lane_live_viewer 시작: {s.iface} 0x320·0x321·0x131 수신, 축거 {s.L:g} m · 주시 {s.xla:g} m' + (f', 화면 기록 {s.rec_path}' if s.rec_path else ''))
 
     # ---- 입력
     def on_img(s, m):
@@ -179,6 +180,19 @@ class Viewer(Node):
         else: items.append(((x0, y), '한라 GPS 추종 상태 없음', 15, (40, 40, 40), None)); y += 20
         return y + 2
 
+    def vm_items(s, items):                                                                   # 2026-11-29 AURIX 제어권 (영상 왼쪽 위)
+        VS = {0: '초기화', 1: '대기', 2: '센터링', 3: '수동(PS2)', 4: '자동(CAN)', 6: '고장(토크 끔)', 7: '비상정지', 8: '속도 시험', 9: '검증'}
+        VO = {0: '없음', 1: 'PS2', 2: 'CAN', 3: '서비스 시험'}
+        QA = {0: '없음', 1: '카메라(차선)', 3: '회피', 4: 'T주차', 6: 'GPS', 7: '평행주차'}
+        t = time.time()
+        with s.lock: vm, vt = s.vm, s.vm_t
+        if vm is None or t - vt > 1.0:
+            items.append(((16, 16), 'AURIX 0x131 ' + ('없음' if vt is None else f'끊김 {t - vt:.0f} s'), 20, (255, 255, 255), (120, 120, 120))); return
+        st, ow, qa, en = vm
+        bg = (38, 38, 217) if st in (6, 7) else ((51, 166, 51) if qa == 1 else ((200, 120, 0) if qa == 6 else (120, 120, 120)))
+        if st != 4 and st not in (6, 7): bg = tuple(int(c * 0.6 + 120 * 0.4) for c in bg)   # 자동(CAN) 아니면 흐리게 (제어권 기능이 있어도 실제 구동은 PS2·대기)
+        items.append(((16, 16), f'AURIX 제어권: {QA.get(qa, qa)} · {VS.get(st, st)} · 소유 {VO.get(ow, ow)}' + (' · 구동' if en else ''), 20, (255, 255, 255), bg))
+
     def on_tx(s, m):
         s.tx = list(m.data); s.n_tx += 1
 
@@ -186,7 +200,7 @@ class Viewer(Node):
         import can
         try:
             bus = can.Bus(interface='socketcan', channel=s.iface, fd=True,
-                          can_filters=[{'can_id': 0x320, 'can_mask': 0x7FF}, {'can_id': 0x321, 'can_mask': 0x7FF}])
+                          can_filters=[{'can_id': 0x320, 'can_mask': 0x7FF}, {'can_id': 0x321, 'can_mask': 0x7FF}, {'can_id': 0x131, 'can_mask': 0x7FF}])
         except Exception as e:
             s.get_logger().error(f'{s.iface} 열기 실패: {e}'); return
         last_t = None; last_seq = None; last_seq321 = None
@@ -194,6 +208,10 @@ class Viewer(Node):
             msg = bus.recv(0.5)
             if msg is None: continue
             d = bytes(msg.data)
+            if msg.arbitration_id == 0x131:                                                   # 2026-11-29 AURIX VM 상태 (1113_fix Can_Tx.c: B0 상태 · B1 소유자 · B6 비트5~7 qA 제어권 기능)
+                if len(d) >= 7:
+                    with s.lock: s.vm = (d[0], d[1], (d[6] >> 5) & 7, d[6] & 1); s.vm_t = time.time()
+                continue
             if msg.arbitration_id == 0x321:                                                   # 2026-11-29: 0x321 도 AURIX 가드로 풀어 표시
                 g = aurix_guard(0x321, d, last_seq321) if len(d) >= 32 else 'Dlc'
                 vmax = struct.unpack('<h', d[22:24])[0] / 100 if len(d) >= 32 else float('nan')
@@ -340,8 +358,9 @@ class Viewer(Node):
                 span = s.f1 - s.f0 + 1; k = (m.frame - s.f0) % span; rgb = s.f0 + k; lap = (m.frame - s.f0) // span + 1
                 prog = f' · {k + 1}/{span} ({100.0 * (k + 1) / span:.0f}%)' + (f' · {lap}바퀴째' if lap > 1 else '')
             items.append(((16, 512), f'{s.src}  ·  RGB {rgb:06d}.png{prog}', 17, (255, 255, 255), (60, 60, 60)))
+        s.vm_items(items)
         if s.post_t is None or time.time() - s.post_t > 2.0:
-            items.append(((20, 20), '입력 멈춤 — /lane/post 없음 (창은 계속 켜 둠, 닫기: q / ESC)' if s.post_t else '/lane/post 기다리는 중 (닫기: q / ESC)', 20, (255, 255, 255), (38, 38, 217)))
+            items.append(((20, 56), '입력 멈춤 — /lane/post 없음 (창은 계속 켜 둠, 닫기: q / ESC)' if s.post_t else '/lane/post 기다리는 중 (닫기: q / ESC)', 20, (255, 255, 255), (38, 38, 217)))
         cv = s.text(cv, items)
         if s.vw is not None and not s.paused(): s.vw.write(cv)
         if s.show:

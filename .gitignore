@@ -31,3 +31,7 @@ models/**/*.bin
 models/**/*.blob
 models/**/*.tar.xz
 !models/traffic_light_yolo11s/model/05_nnarchive/traffic_light-512x288.tar.xz
+
+# NTRIP 계정 (카메라 PC ~/car_setup/ntrip.env) — 올리지 않음
+lane_ros2_can/car_setup/ntrip.env
+ntrip.env

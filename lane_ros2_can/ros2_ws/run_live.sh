@@ -134,6 +134,11 @@ if [ "$GPS_MODE" = halla ]; then   # 2026-11-29 한라 GPS·RTK FUSED 추종 →
   [ -f "$HALLA_WS/install/f9p_bringup/share/f9p_bringup/launch/fused_gps_canfd_active_lift_test.launch.py" ] || fail "$HALLA_WS 에 f9p_bringup 빌드 없음 (ublox 패키지 설치 후 colcon build)"
   pgrep -f "$HALLAN" >/dev/null && fail "한라 GPS 노드가 이미 떠 있음 → 먼저 끄세요: $(pgrep -af "$HALLAN" | head -3)"
   NT=false
+  NENV="$HOME/car_setup/ntrip.env"   # 2026-11-29 NTRIP 계정 파일 (권한 600, 저장소 제외). 환경변수가 이미 있으면 그걸 우선
+  if [ -z "${NTRIP_USERNAME:-}" ] && [ -f "$NENV" ]; then
+    if [ "$(stat -c %a "$NENV")" != 600 ]; then echo "  !! $NENV 권한이 600 이 아님 → chmod 600 $NENV 후 다시 (이번엔 안 읽음)"
+    else set +x; . "$NENV"; [ -n "${NTRIP_USERNAME:-}" ] && echo "  NTRIP 계정: $NENV 에서 읽음"; fi
+  fi
   if [ -z "${NTRIP_USERNAME:-}" ]; then read -r -p "  NTRIP ID (엔터 = NTRIP 없이, RTK 없으면 0x321 비활성) " NTRIP_USERNAME; fi
   if [ -n "$NTRIP_USERNAME" ]; then [ -n "${NTRIP_PASSWORD:-}" ] || { read -r -s -p "  NTRIP 비밀번호 " NTRIP_PASSWORD; echo; }; export NTRIP_USERNAME NTRIP_PASSWORD; NT=true; fi
   HARGS=(can_interface:=$IFACE tx_channels:=waypoint enable_ntrip:=$NT enable_gps_driver:=true enable_rviz:=true enable_plot:=false)
