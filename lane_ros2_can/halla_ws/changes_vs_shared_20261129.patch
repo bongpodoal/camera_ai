@@ -1,0 +1,214 @@
+--- a/src/f9p_bringup/config/fused_satellite.rviz
++++ b/src/f9p_bringup/config/fused_satellite.rviz
+@@ -81,7 +81,7 @@
+       Value: false
+     - Class: rviz_default_plugins/Path
+       Name: Driven GPS Trail
+-      Enabled: true
++      Enabled: false
+       Topic:
+         Depth: 10
+         Durability Policy: Volatile
+@@ -91,7 +91,7 @@
+       Line Style: Lines
+       Line Width: 0.13
+       Color: 255; 145; 25
+-      Value: true
++      Value: false
+   Tools:
+     - Class: rviz_default_plugins/Interact
+     - Class: rviz_default_plugins/MoveCamera
+--- a/src/f9p_bringup/f9p_bringup/rviz_destination_gate.py
++++ b/src/f9p_bringup/f9p_bringup/rviz_destination_gate.py
+@@ -215,6 +215,15 @@
+             self.get_logger().warning(self.status_text)
+             self.publish_ui()
+ 
++    def route_start_index(self):
++        if self.state.current_index is not None:
++            return self.state.current_index
++        if self.state.position is not None:
++            px, py = self.state.position
++            wps = self.state.waypoints
++            return min(range(len(wps)), key=lambda i: math.hypot(px-wps[i][0], py-wps[i][1]))
++        return 0
++
+     def publish_ui(self):
+         selected = Int32()
+         selected.data = self.state.destination_wp_number
+@@ -289,12 +298,20 @@
+         remaining.color.g = 0.90
+         remaining.color.b = 0.05
+         remaining.color.a = 0.9
+-        if self.state.current_index is not None and self.state.current_index <= idx:
+-            remaining.points = [Point(x=float(px), y=float(py), z=0.35)
+-                                for px,py in self.state.waypoints[self.state.current_index:idx+1]]
++        # 경로 시작점: 추종 노드의 현재 WP > GPS 위치에서 가장 가까운 WP > WP1
++        start = self.route_start_index()
++        route_len = None
++        if start <= idx:
++            pts = self.state.waypoints[start:idx+1]
++            remaining.points = [Point(x=float(px), y=float(py), z=0.35) for px, py in pts]
++            route_len = sum(math.hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(pts, pts[1:]))
++            if len(remaining.points) < 2:
++                remaining.action = Marker.DELETE
+         else:
+             remaining.action = Marker.DELETE
+         markers.markers.append(remaining)
++        if route_len is not None:
++            label.text += f' | route WP {start+1}->{idx+1} {route_len:.0f}m'
+         self.markers_pub.publish(markers)
+ 
+ 
+--- a/src/f9p_bringup/launch/fused_gps_canfd_active_lift_test.launch.py
++++ b/src/f9p_bringup/launch/fused_gps_canfd_active_lift_test.launch.py
+@@ -26,6 +26,8 @@
+ def generate_launch_description():
+     args = [
+         DeclareLaunchArgument('can_interface', default_value='can0'),
++        # 2026-11-29 카메라PC: 0x321 만 송신 (0x320 은 차선 노드 lane_can_tx_node 가 보냄)
++        DeclareLaunchArgument('tx_channels', default_value='waypoint'),
+         DeclareLaunchArgument('enable_gps_driver', default_value='true'),
+         DeclareLaunchArgument('enable_ntrip', default_value='false'),
+         DeclareLaunchArgument('enable_rviz', default_value='true'),
+@@ -83,6 +85,7 @@
+             'can_interface': LaunchConfiguration('can_interface'),
+             'dry_run': 'false',
+             'start_armed': 'true',
++            'tx_channels': LaunchConfiguration('tx_channels'),
+         }.items(),
+     )
+     return LaunchDescription(args + [OpaqueFunction(function=_validate_ntrip_credentials),
+--- a/src/fma_aurix_bridge/fma_aurix_bridge/bridge_node.py
++++ b/src/fma_aurix_bridge/fma_aurix_bridge/bridge_node.py
+@@ -67,6 +67,9 @@
+         self.declare_parameter("start_armed", False)
+         self.declare_parameter("poll_period_sec", 0.005)
+         self.declare_parameter("neutral_prime_cycles", 2)
++        # 2026-11-29 카메라PC: 송신할 채널 이름 목록 (기본 = 6개 전부, 예전과 같음).
++        # 예: "waypoint" → 0x321 만 송신·구독, 나머지 ID 는 버스에 안 냄.
++        self.declare_parameter("tx_channels", ",".join(CHANNEL_NAMES.values()))
+         for can_id, name in CHANNEL_NAMES.items():
+             default_period, default_stale = {
+                 CAN_ID_MRM: (0.020, 0.040),
+@@ -89,8 +92,20 @@
+                 receive_ids=(CAN_ID_SENSOR_FEEDBACK, CAN_ID_AVOIDANCE_DIAGNOSTIC),
+             )
+ 
++        wanted = {
++            item.strip()
++            for item in str(self.get_parameter("tx_channels").value).split(",")
++            if item.strip()
++        }
++        unknown = wanted - set(CHANNEL_NAMES.values())
++        if not wanted or unknown:
++            raise ValueError(f"tx_channels invalid: {sorted(unknown)} (allowed {list(CHANNEL_NAMES.values())})")
++        self._tx_ids = {can_id for can_id, name in CHANNEL_NAMES.items() if name in wanted}
++
+         channels = []
+         for can_id, name in CHANNEL_NAMES.items():
++            if can_id not in self._tx_ids:
++                continue
+             channels.append(
+                 ChannelConfig(
+                     can_id,
+@@ -102,11 +117,14 @@
+             self._transport,
+             channels=channels,
+             neutral_prime_cycles=int(self.get_parameter("neutral_prime_cycles").value),
++            allow_subset=len(self._tx_ids) != len(CHANNEL_NAMES),
+         )
+         self._scheduler.set_armed(bool(self.get_parameter("start_armed").value))
+         self._last_transport_error_log = 0.0
+ 
+         for can_id, topic in TRAJECTORY_TOPICS.items():
++            if can_id not in self._tx_ids:
++                continue
+             self.create_subscription(
+                 TrajectoryCommand,
+                 topic,
+@@ -114,6 +132,8 @@
+                 10,
+             )
+         for can_id, topic in LONGITUDINAL_TOPICS.items():
++            if can_id not in self._tx_ids:
++                continue
+             self.create_subscription(
+                 LongitudinalConstraint,
+                 topic,
+@@ -155,7 +175,8 @@
+         mode = "DRY-RUN" if self._dry_run else f"SocketCAN {interface}"
+         arm_state = "ARMING" if self._scheduler.armed else "DISARMED"
+         self.get_logger().info(
+-            f"AURIX GPS-subset bridge ready: {mode}, {arm_state}; legacy collision ID blocked"
++            f"AURIX GPS-subset bridge ready: {mode}, {arm_state}; legacy collision ID blocked; "
++            f"TX IDs {', '.join(f'0x{i:03X}' for i in sorted(self._tx_ids))}"
+         )
+ 
+     def _trajectory_callback(self, can_id: int) -> Callable:
+--- a/src/fma_aurix_bridge/fma_aurix_bridge/scheduler.py
++++ b/src/fma_aurix_bridge/fma_aurix_bridge/scheduler.py
+@@ -78,11 +78,17 @@
+         channels=DEFAULT_CHANNELS,
+         neutral_prime_cycles: int = 2,
+         clock=time.monotonic,
++        allow_subset: bool = False,
+     ) -> None:
+         self.transport = transport
+         self.clock = clock
+         self.channels: Dict[int, ChannelConfig] = {item.can_id: item for item in channels}
+-        if set(self.channels) != set(COMMAND_CAN_IDS):
++        # 2026-11-29 카메라PC: allow_subset=True 면 일부 ID 만 송신 (예: 0x321 만, 0x320 은 차선 노드가 보냄)
++        if allow_subset:
++            extra = set(self.channels) - set(COMMAND_CAN_IDS)
++            if not self.channels or extra:
++                raise ValueError(f"scheduler channel subset invalid; extra={extra}")
++        elif set(self.channels) != set(COMMAND_CAN_IDS):
+             missing = COMMAND_CAN_IDS - set(self.channels)
+             extra = set(self.channels) - COMMAND_CAN_IDS
+             raise ValueError(f"scheduler channel mismatch; missing={missing}, extra={extra}")
+@@ -90,12 +96,12 @@
+             raise ValueError("neutral_prime_cycles must be at least one")
+         self.neutral_prime_cycles = neutral_prime_cycles
+         self._prime_remaining: Dict[int, int] = {
+-            can_id: 0 for can_id in COMMAND_CAN_IDS
++            can_id: 0 for can_id in self.channels
+         }
+         self._armed = False
+         self._requests: Dict[int, _StoredRequest] = {}
+         self._next_due: Dict[int, Optional[float]] = {
+-            can_id: None for can_id in COMMAND_CAN_IDS
++            can_id: None for can_id in self.channels
+         }
+         self.sequences = RollingSequences()
+ 
+--- a/src/fma_aurix_bridge/launch/aurix_bridge.launch.py
++++ b/src/fma_aurix_bridge/launch/aurix_bridge.launch.py
+@@ -17,6 +17,7 @@
+     can_interface = LaunchConfiguration("can_interface")
+     dry_run = LaunchConfiguration("dry_run")
+     start_armed = LaunchConfiguration("start_armed")
++    tx_channels = LaunchConfiguration("tx_channels")
+ 
+     return LaunchDescription(
+         [
+@@ -42,6 +43,11 @@
+                 choices=("true", "false"),
+                 description="Request armed state at startup (neutral priming still applies)",
+             ),
++            DeclareLaunchArgument(
++                "tx_channels",
++                default_value="mrm,traffic,camera,waypoint,parking,avoidance",
++                description="2026-11-29: comma list of channels to transmit (waypoint = 0x321 only)",
++            ),
+             Node(
+                 package="fma_aurix_bridge",
+                 executable="aurix_bridge_node",
+@@ -53,6 +59,7 @@
+                         "can_interface": can_interface,
+                         "dry_run": ParameterValue(dry_run, value_type=bool),
+                         "start_armed": ParameterValue(start_armed, value_type=bool),
++                        "tx_channels": ParameterValue(tx_channels, value_type=str),
+                     },
+                 ],
+             ),
