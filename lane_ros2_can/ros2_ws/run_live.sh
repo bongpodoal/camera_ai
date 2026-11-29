@@ -10,6 +10,8 @@
 # 2026-11-29 stop/start: 실행 중 터미널에 stop 엔터 → 카메라·칩은 켠 채 발행만 멈춤 (0.5 s 안에 0x320 = Request 0 비활성, GPS 더미 계속)
 #   → ~/car_setup/live_params.sh (COEF_SCALE·MAX_SPEED·LOOKAHEAD) 고쳐 저장 → start 엔터 → 파라미터 다시 읽고 후처리·송신·기록·화면 노드를 새로 띄워 이어감
 #   기록은 구간마다 OUT/seg01, seg02 … (cand/state/post/can_tx.csv · rx_320.csv · live_view.avi · params.txt), cam/ · chip.csv · candump.log 는 OUT 에 하나
+# 2026-11-29 시작 질문 ③ 차선 확률 추론 위치: c = 칩 (블롭, 예전 그대로) · p = 이 PC CPU (OpenCV DNN + 같은 모델 ONNX, 카메라 영상은 칩에서 받음). INFER=chip|pc 로 주면 질문 생략
+# 2026-11-29 GPS_MODE (live_params.sh): halla = 한라 GPS·RTK FUSED 경로 추종(~/halla_ws, 실 F9P → 0x321 만 송신, RViz 목적지 필요) · dummy = 예전 GPS 더미 0x321 · off
 # 기록 (OUT, 기본 out/live_<날짜_시각>): cam/*.jpg (칩에 넣은 카메라 영상) · chip.csv · cand/state/post/can_tx.csv · candump.log · rx_320.csv · live_view.avi (화면 그대로)
 set -e
 WS="$(cd "$(dirname "$0")" && pwd)"; HERE="$(cd "$WS/.." && pwd)"; cd "$WS"
@@ -35,6 +37,12 @@ while :; do   # 2026-11-29 디버깅 모드: y = 화면 영상·카메라 jpg·c
   read -r -p "  디버깅 모드로 실행하시겠습니까? [y/n] " DBG
   case "$DBG" in y|Y) DEBUG=1; REC=1; ALLBUS=1; break ;; n|N) DEBUG=0; REC=0; break ;; *) echo "  y 또는 n 을 입력하세요" ;; esac
 done
+case "${INFER:-}" in chip|pc) ;; "") while :; do
+    read -r -p "  차선 확률 추론을 어디서 하시겠습니까? [c = 칩 / p = PC] " IA
+    case "$IA" in c|C) INFER=chip; break ;; p|P) INFER=pc; break ;; *) echo "  c 또는 p 를 입력하세요" ;; esac
+  done ;; *) fail "INFER 는 chip 또는 pc (받은 값 $INFER)" ;; esac
+[ "$INFER" = pc ] && echo "  → 추론: PC (CPU, 한 장 약 60 ms)" || echo "  → 추론: 칩"
+echo "INFER=$INFER" > "$OUT/infer.txt"
 [ "$DEBUG" = 1 ] && echo "  → 디버깅 모드: 전부 기록 (화면 녹화 약 1.6 GB/시간 · candump 버스 전체 약 0.9 GB/시간 · 카메라 jpg)" || echo "  → 일반 모드: 기록 안 함"
 echo "  0x320 으로 Request 2 + 경로(C0~C3)를 실시간으로 보냅니다. AURIX 가 버스에 있으면 차가 움직일 수 있습니다."
 read -r -p "  실행하시겠습니까? [y/N] " ANS
@@ -46,14 +54,15 @@ P="lib/lane_"; GPID=""; CD=""
 PARAMS="${PARAMS:-$HOME/car_setup/live_params.sh}"; PAUSE="$OUT/.pause"; rm -f "$PAUSE"; SEG=0; VW=""
 num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 load_params() {   # 파일 값이 기준 (파일에 없으면 1.0 · 200 · 2.0). 숫자가 아니면 거부
-  local C="${COEF_SCALE:-1.0}" M="${MAX_SPEED:-200}" L="${LOOKAHEAD:-2.0}" B="${WHEELBASE:-0.44}" H="${CAM_HEIGHT:-1.2}" T="${CAM_PITCH:-2.4}" k v
+  local C="${COEF_SCALE:-1.0}" M="${MAX_SPEED:-200}" L="${LOOKAHEAD:-2.0}" B="${WHEELBASE:-0.44}" H="${CAM_HEIGHT:-1.2}" T="${CAM_PITCH:-2.4}" G="${HEADING_COMP:-0}" k v
   if [ -f "$PARAMS" ]; then
     while IFS='=' read -r k v; do v="${v%%#*}"; v="${v//[[:space:]]/}"
-      case "$k" in COEF_SCALE) C="$v";; MAX_SPEED) M="$v";; LOOKAHEAD) L="$v";; WHEELBASE) B="$v";; CAM_HEIGHT) H="$v";; CAM_PITCH) T="$v";; esac
-    done < <(grep -E '^(COEF_SCALE|MAX_SPEED|LOOKAHEAD|WHEELBASE|CAM_HEIGHT|CAM_PITCH)=' "$PARAMS")
+      case "$k" in COEF_SCALE) C="$v";; MAX_SPEED) M="$v";; LOOKAHEAD) L="$v";; WHEELBASE) B="$v";; CAM_HEIGHT) H="$v";; CAM_PITCH) T="$v";; HEADING_COMP) G="$v";; GPS_PORT) GPS_PORT="$v";; GPS_BAUD) GPS_BAUD="$v";; GPS_MODE) GPS_MODE_F="$v";; HALLA_GPS_DEV) HALLA_GPS_DEV="$v";; HALLA_RTCM_DEV) HALLA_RTCM_DEV="$v";; esac
+    done < <(grep -E '^(COEF_SCALE|MAX_SPEED|LOOKAHEAD|WHEELBASE|CAM_HEIGHT|CAM_PITCH|HEADING_COMP|GPS_PORT|GPS_BAUD|GPS_MODE|HALLA_GPS_DEV|HALLA_RTCM_DEV)=' "$PARAMS")
   fi
   num "$C" && [[ "$M" =~ ^[0-9]+$ ]] && num "$L" && num "$B" && num "$H" && num "$T" || { echo "  !! 파라미터 값이 숫자가 아님: COEF_SCALE=$C MAX_SPEED=$M LOOKAHEAD=$L WHEELBASE=$B CAM_HEIGHT=$H CAM_PITCH=$T ($PARAMS)"; return 1; }
-  COEF_SCALE="$C"; MAX_SPEED="$M"; LOOKAHEAD="$L"; WHEELBASE="$B"; CAM_HEIGHT="$H"; CAM_PITCH="$T"
+  [[ "$G" =~ ^[01]$ ]] || { echo "  !! HEADING_COMP 는 0 또는 1 (받은 값 $G, $PARAMS)"; return 1; }
+  HEADING_COMP="$G"; COEF_SCALE="$C"; MAX_SPEED="$M"; LOOKAHEAD="$L"; WHEELBASE="$B"; CAM_HEIGHT="$H"; CAM_PITCH="$T"
 }
 SEGN="lib/lane_(nodes/lane_(cand|state)_node|post_nodes/lane_post_node|can_nodes/lane_can_tx_node|chip_nodes/(realtest_record|lane_live_viewer))"
 stop_seg() {      # 후처리·송신·기록·화면 노드만 끔 (카메라 노드·GPS 더미·candump 는 그대로)
@@ -67,27 +76,84 @@ start_seg() {     # 새 구간: 이전 구간 노드 끄고, 읽은 파라미터
   stop_seg
   SEG=$((SEG + 1)); SD="$OUT/seg$(printf %02d $SEG)"; mkdir -p "$SD"
   VARGS=(); [ "$DEBUG" = 1 ] && VARGS=(-p record_avi:="$SD/live_view.avi" -p rx_csv:="$SD/rx_320.csv")
-  printf 'COEF_SCALE=%s MAX_SPEED=%s LOOKAHEAD=%s WHEELBASE=%s CAM_HEIGHT=%s CAM_PITCH=%s start=%s\n' "$COEF_SCALE" "$MAX_SPEED" "$LOOKAHEAD" "$WHEELBASE" "$CAM_HEIGHT" "$CAM_PITCH" "$(date '+%F_%T')" > "$SD/params.txt"
-  ros2 run lane_can_nodes lane_can_tx_node --ros-args -p can_interface:=$IFACE -p coef_scale:=$COEF_SCALE -p max_speed:=$MAX_SPEED > "$SD/can_tx_node.log" 2>&1 &
+  printf 'INFER=%s COEF_SCALE=%s MAX_SPEED=%s LOOKAHEAD=%s WHEELBASE=%s CAM_HEIGHT=%s CAM_PITCH=%s HEADING_COMP=%s start=%s\n' "$INFER" "$COEF_SCALE" "$MAX_SPEED" "$LOOKAHEAD" "$WHEELBASE" "$CAM_HEIGHT" "$CAM_PITCH" "$HEADING_COMP" "$(date '+%F_%T')" > "$SD/params.txt"
+  HC=0; if [ "$HEADING_COMP" = 1 ]; then if gps_ready; then HC=1; echo "  → GPS 헤딩 지연 보정 켬 (헤딩은 직선으로 움직이면 유효해짐, 그 전엔 원래 계수)"; else echo "  → GPS 헤딩 지연 보정 끔 (이 구간은 원래 계수). GPS 고친 뒤 stop → start 하면 다시 확인"; fi; fi
+  echo "HEADING_COMP_APPLIED=$HC" >> "$SD/params.txt"
+  HCARGS=(-p heading_comp:=$([ "$HC" = 1 ] && echo true || echo false)); [ "$DEBUG" = 1 ] && [ "$HC" = 1 ] && HCARGS+=(-p comp_csv:="$SD/heading_comp.csv")   # 2026-11-29 GPS 헤딩 지연 보정
+  ros2 run lane_can_nodes lane_can_tx_node --ros-args -p can_interface:=$IFACE -p coef_scale:=$COEF_SCALE -p max_speed:=$MAX_SPEED "${HCARGS[@]}" > "$SD/can_tx_node.log" 2>&1 &
   ros2 run lane_nodes lane_cand_node --ros-args -p cam_height_m:=$CAM_HEIGHT -p cam_pitch_deg:=$CAM_PITCH > "$SD/cand_node.log" 2>&1 &
   ros2 run lane_nodes lane_state_node > "$SD/state_node.log" 2>&1 &
   ros2 run lane_post_nodes lane_post_node > "$SD/post_node.log" 2>&1 &
   [ "$DEBUG" = 1 ] && { ros2 run lane_chip_nodes realtest_record.py --ros-args -p out_dir:="$SD" -p idle_s:=4.0 > "$SD/record.log" 2>&1 & }
-  ros2 run lane_chip_nodes lane_live_viewer.py --ros-args -p can_interface:=$IFACE -p lookahead:=$LOOKAHEAD -p wheelbase:=$WHEELBASE -p cam_height_m:=$CAM_HEIGHT -p cam_pitch_deg:=$CAM_PITCH "${VARGS[@]}" -p pause_file:="$PAUSE" -p idle_exit_s:=$IDLE_EXIT.0 > "$SD/viewer.log" 2>&1 & VW=$!
-  echo "  구간 $(basename "$SD"): 조향 x$COEF_SCALE · 최대속도 $MAX_SPEED (km/h×100) · 화면 주시 $LOOKAHEAD m · 화면 축거 $WHEELBASE m · 카메라 높이 $CAM_HEIGHT m · 피치 $CAM_PITCH° → $SD"
+  ros2 run lane_chip_nodes lane_live_viewer.py --ros-args -p heading_comp:=$([ "$HC" = 1 ] && echo true || echo false) -p can_interface:=$IFACE -p lookahead:=$LOOKAHEAD -p wheelbase:=$WHEELBASE -p cam_height_m:=$CAM_HEIGHT -p cam_pitch_deg:=$CAM_PITCH "${VARGS[@]}" -p pause_file:="$PAUSE" -p idle_exit_s:=$IDLE_EXIT.0 > "$SD/viewer.log" 2>&1 & VW=$!
+  echo "  구간 $(basename "$SD"): 조향 x$COEF_SCALE · 최대속도 $MAX_SPEED (km/h×100) · 화면 주시 $LOOKAHEAD m · 화면 축거 $WHEELBASE m · 카메라 높이 $CAM_HEIGHT m · 피치 $CAM_PITCH° · GPS 헤딩 지연 보정 $([ "$HC" = 1 ] && echo 켬 || echo 끔) → $SD"
 }
 stop_all() { stop_seg; pkill -f "chip_nodes/lane_cam_""node" 2>/dev/null || true; }
-cleanup() { stop_all; [ -n "$GPID" ] && kill "$GPID" 2>/dev/null || true; sleep 0.7; [ -n "$CD" ] && kill "$CD" 2>/dev/null || true; rm -f "$PAUSE"; }
+GPSN="lib/(halla_gps_receiver/gps_receiver|hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node)"
+GPSDIR="${GPSDIR:-$HOME/Desktop/GPS_Heading_Transfer}"; GPS_FIRST=1
+gps_ready() {     # 2026-11-29: HEADING_COMP=1 일 때 GPS 수신·헤딩 노드 켜고(안 떠 있으면) /gps1/fix 유효 확인 → 통과해야 헤딩 보정 켬 (0), 아니면 1
+  local P="${GPS_PORT:-/dev/ttyACM0}" W=5
+  [ "$GPS_FIRST" = 1 ] && W=15; GPS_FIRST=0
+  if [ "$GPS_MODE" = halla ]; then   # 2026-11-29: 한라 F9P 드라이버가 /gps1/fix 를 냄 → 같은 포트를 여는 halla_gps_receiver 는 안 띄우고 헤딩 노드만
+    if ! pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null; then
+      [ -f "$GPSDIR/install/setup.bash" ] || { echo "  !! $GPSDIR 빌드 없음"; return 1; }
+      bash "$GPSDIR/run_heading.sh" >> "$OUT/gps_heading.log" 2>&1 &
+      for i in $(seq 1 20); do pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null && break; sleep 0.5; done
+      pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null || { echo "  !! 헤딩 노드가 안 떴음 → $OUT/gps_heading.log"; return 1; }
+      echo "  헤딩 노드 켬 (/gps1/fix 는 한라 F9P 드라이버) · 로그 $OUT/gps_heading.log"
+    fi
+  elif ! pgrep -f "lib/halla_gps_receiver/gps_receiver" >/dev/null || ! pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null; then
+    gps_off
+    [ -e "$P" ] || { echo "  !! GPS 수신기 $P 없음"; return 1; }
+    [ -f "$GPSDIR/install/setup.bash" ] || { echo "  !! $GPSDIR 빌드 없음"; return 1; }
+    bash "$GPSDIR/run_gps.sh" "$P" "${GPS_BAUD:-115200}" >> "$OUT/gps_receiver.log" 2>&1 &
+    bash "$GPSDIR/run_heading.sh" >> "$OUT/gps_heading.log" 2>&1 &
+    for i in $(seq 1 20); do pgrep -f "lib/halla_gps_receiver/gps_receiver" >/dev/null && pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null && break; sleep 0.5; done
+    pgrep -f "lib/halla_gps_receiver/gps_receiver" >/dev/null && pgrep -f "lib/hfi_a9_gps_ros2_node/hfi_a9_gps_ros2_node" >/dev/null || { echo "  !! GPS 노드가 안 떴음 → $OUT/gps_*.log"; return 1; }
+    echo "  GPS 수신·헤딩 노드 켬 ($P) · 로그 $OUT/gps_*.log"
+  fi
+  echo "  GPS fix 확인 중 (최대 ${W} s)…"
+  python3 "$HOME/car_setup/gps_fix_check.py" "$W"
+}
+gps_off() { pkill -INT -f "$GPSN" 2>/dev/null || true; for i in $(seq 1 12); do pgrep -f "$GPSN" >/dev/null || break; sleep 0.25; done; pkill -KILL -f "$GPSN" 2>/dev/null || true; }
+HALLA_WS="${HALLA_WS:-$HOME/halla_ws}"; HALLAN="$HALLA_WS/install/|ros2 launch f9p_bringup fused_gps_canfd"
+halla_off() {     # 2026-11-29 한라 GPS launch 끔 (launch 에 INT → 하위 노드 정리, 남으면 install 경로로 찾아 끔)
+  [ -n "$GPID" ] && [ "$GPS_MODE" = halla ] && kill -INT "$GPID" 2>/dev/null || true
+  for i in $(seq 1 20); do pgrep -f "$HALLAN" >/dev/null || break; sleep 0.25; done
+  pkill -INT -f "$HALLAN" 2>/dev/null || true; sleep 0.5; pkill -KILL -f "$HALLAN" 2>/dev/null || true
+}
+cleanup() { stop_all; gps_off; [ "$GPS_MODE" = halla ] && halla_off; [ -n "$GPID" ] && kill "$GPID" 2>/dev/null || true; sleep 0.7; [ -n "$CD" ] && kill "$CD" 2>/dev/null || true; rm -f "$PAUSE"; }
 trap cleanup EXIT
 stop_all; sleep 1; rm -f "$OUT"/*.csv "$OUT"/*.log
 load_params || fail "파라미터 파일 확인: $PARAMS"
 
-if [ "$GPS" = 1 ] && ! pgrep -f dummy_gps_activegood_can0.py >/dev/null; then
+GPS_MODE="${GPS_MODE_F:-dummy}"; [ "$GPS" = 0 ] && GPS_MODE=off
+case "$GPS_MODE" in halla|dummy|off) ;; *) fail "GPS_MODE 는 halla · dummy · off (받은 값 $GPS_MODE, $PARAMS)";; esac
+if [ "$GPS_MODE" = halla ]; then   # 2026-11-29 한라 GPS·RTK FUSED 추종 → 0x321 만 송신 (aurix_bridge tx_channels=waypoint, 0x320 은 우리 lane_can_tx_node)
+  say "3. 한라 GPS (F9P·FUSED 경로·RViz 목적지) → 0x321 송신 시작"
+  [ -f "$HALLA_WS/install/f9p_bringup/share/f9p_bringup/launch/fused_gps_canfd_active_lift_test.launch.py" ] || fail "$HALLA_WS 에 f9p_bringup 빌드 없음 (ublox 패키지 설치 후 colcon build)"
+  pgrep -f "$HALLAN" >/dev/null && fail "한라 GPS 노드가 이미 떠 있음 → 먼저 끄세요: $(pgrep -af "$HALLAN" | head -3)"
+  NT=false
+  if [ -z "${NTRIP_USERNAME:-}" ]; then read -r -p "  NTRIP ID (엔터 = NTRIP 없이, RTK 없으면 0x321 비활성) " NTRIP_USERNAME; fi
+  if [ -n "$NTRIP_USERNAME" ]; then [ -n "${NTRIP_PASSWORD:-}" ] || { read -r -s -p "  NTRIP 비밀번호 " NTRIP_PASSWORD; echo; }; export NTRIP_USERNAME NTRIP_PASSWORD; NT=true; fi
+  HARGS=(can_interface:=$IFACE tx_channels:=waypoint enable_ntrip:=$NT enable_gps_driver:=true enable_rviz:=true enable_plot:=false)
+  [ -n "${HALLA_GPS_DEV:-}" ] && HARGS+=(gps_device:="$HALLA_GPS_DEV"); [ -n "${HALLA_RTCM_DEV:-}" ] && HARGS+=(rtcm_device:="$HALLA_RTCM_DEV")
+  if pgrep -f "ros2 launch f9p_bringup fused_gps_waypoints" >/dev/null; then   # 2026-11-29 따로 띄운 RViz 보기(~/halla_ws/rviz_view.sh)가 있으면 끔 (목적지 판정 노드 중복 방지)
+    echo "  따로 띄운 한라 RViz 보기(rviz_view.sh)를 끔"; pkill -INT -f "ros2 launch f9p_bringup fused_gps_waypoints"; sleep 3
+  fi
+  echo "  ros2 launch f9p_bringup fused_gps_canfd_active_lift_test.launch.py ${HARGS[*]}" > "$OUT/halla_gps_launch.txt"
+  bash -c 'source /opt/ros/humble/setup.bash; RS=$HOME/FMA_ws/install/rviz_satellite/share/rviz_satellite/package.bash; [ -f "$RS" ] && source "$RS"; source "$0/install/setup.bash"; exec ros2 launch f9p_bringup fused_gps_canfd_active_lift_test.launch.py "$@"' "$HALLA_WS" "${HARGS[@]}" > "$OUT/halla_gps.log" 2>&1 & GPID=$!
+  unset NTRIP_PASSWORD
+  for i in $(seq 1 20); do pgrep -f "lib/fma_aurix_bridge/aurix_bridge_node" >/dev/null && break; kill -0 "$GPID" 2>/dev/null || break; sleep 0.5; done
+  pgrep -f "lib/fma_aurix_bridge/aurix_bridge_node" >/dev/null || fail "한라 GPS 송신 노드가 안 떴음 → $OUT/halla_gps.log"
+  echo "  송신 중: 0x321 만 (NTRIP $NT) · 로그 $OUT/halla_gps.log"
+  echo "  ※ RViz 상단 Publish Point 로 목적지를 찍어야 0x321 이 활성 (목적지 없음·RTK 없음 = 0x321 비활성)"
+elif [ "$GPS_MODE" = dummy ] && ! pgrep -f dummy_gps_activegood_can0.py >/dev/null; then
   say "3. GPS 더미 0x321 시작"
   python3 "$HERE/bench/dummy_gps_activegood_can0.py" --confirm-drive-disabled > "$OUT/gps_dummy_0x321.txt" 2>&1 & GPID=$!; sleep 3
   kill -0 "$GPID" 2>/dev/null || fail "GPS 더미가 바로 끝남 → $OUT/gps_dummy_0x321.txt"
   grep -q "CAN send failed" "$OUT/gps_dummy_0x321.txt" && fail "GPS 더미 송신 실패 → $OUT/gps_dummy_0x321.txt"
-  echo "  송신 중"
+  echo "  송신 중 (GPS 더미)"
 fi
 
 say "4. 노드 + 화면 시작 (DUR=${DUR}s) → $OUT"
@@ -97,7 +163,7 @@ cd_on
 CARGS=(); [ "$DEBUG" = 1 ] && CARGS=(-p save_dir:="$OUT/cam" -p log_csv:="$OUT/chip.csv")
 start_seg
 sleep 3
-ros2 run lane_chip_nodes lane_cam_node.py --ros-args -p trigger:=${TRIGGER:-camera} -p cam_fps:=${CAM_FPS:-5.0} -p duration_s:=$DUR "${CARGS[@]}" -p pause_file:="$PAUSE" 2>&1 | tee "$OUT/cam_node.log" | grep --line-buffered -E "연결|워밍업|시작|발행|멈춤|끝|Error|error|Traceback" &
+ros2 run lane_chip_nodes lane_cam_node.py --ros-args -p infer:=$INFER -p trigger:=${TRIGGER:-camera} -p cam_fps:=${CAM_FPS:-5.0} -p duration_s:=$DUR "${CARGS[@]}" -p pause_file:="$PAUSE" 2>&1 | tee "$OUT/cam_node.log" | grep --line-buffered -E "연결|워밍업|시작|발행|멈춤|끝|Error|error|Traceback" &
 CAM=$!
 for i in $(seq 1 60); do pgrep -f "chip_nodes/lane_cam_""node" >/dev/null && break; sleep 0.5; done   # ros2 run 이 실제 노드를 띄울 때까지 (안 기다리면 감시가 바로 끝남)
 echo "  ── 터미널 명령: stop 엔터 (카메라 켠 채 송신 비활성) · start 엔터 (파라미터 다시 읽고 이어감) · quit 엔터 (끝)"
@@ -108,7 +174,7 @@ while pgrep -f "chip_nodes/lane_cam_""node" >/dev/null; do                      
   case "$CMD" in
     stop)  if [ "$STATE" = stop ]; then echo "  이미 멈춤 (start 로 이어감)"; continue; fi
            touch "$PAUSE"; STATE=stop; sleep 1; cd_off                                              # 1 s 뒤 candump 끔 (Request 0 으로 바뀌는 순간까지는 남김)
-           echo "  ■ 멈춤: 카메라·칩은 켜 둠 · 0x320 = Request 0 (비활성) · GPS 더미 계속 · 기록 전부 멈춤"
+           echo "  ■ 멈춤: 카메라·칩은 켜 둠 · 0x320 = Request 0 (비활성) · GPS($GPS_MODE) 계속 · 기록 전부 멈춤"
            echo "    파라미터 고치기: $PARAMS 저장 후 start 엔터" ;;
     start) if [ "$STATE" = run ]; then echo "  이미 실행 중 (먼저 stop)"; continue; fi
            if ! load_params; then echo "  → 멈춘 상태 유지. 파일 고친 뒤 다시 start"; continue; fi

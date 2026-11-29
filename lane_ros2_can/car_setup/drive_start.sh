@@ -15,5 +15,5 @@ if [ -z "$DISPLAY" ]; then export DISPLAY=:0; X=$(ls /run/user/$(id -u)/.mutter-
 chk "화면 $DISPLAY" "test -S /tmp/.X11-unix/X${DISPLAY#:}"
 [ "$ok" = 1 ] || { echo "점검 실패 → 위 !! 항목 해결 후 다시"; exit 1; }
 [ "$GO" = "시작" ] || { echo "점검 통과. 주행 시작은:  GO=시작 bash $0"; exit 0; }
-echo "== 시작: 0x320 입력 = 실시간 카메라 · 유효길이 7 m · GPS 더미 0x321 켬(직선 구간 · 속도 0) · 조향 배율·최대속도·화면 주시·축거·카메라 높이·피치는 ~/car_setup/live_params.sh (실행 중 stop → 파일 고침 → start)"
+echo "== 시작: 0x320 입력 = 실시간 카메라 · 유효길이 7 m · GPS 0x321 = live_params.sh GPS_MODE (halla = 한라 GPS 추종 · dummy = 더미) · 조향 배율·최대속도·화면 주시·축거·카메라 높이·피치·GPS 헤딩 지연 보정(HEADING_COMP·GPS_PORT)은 ~/car_setup/live_params.sh (실행 중 stop → 파일 고침 → start)"
 GPS=1 REC="${REC:-1}" ALLBUS="${ALLBUS:-1}" exec bash "$WS/run_live.sh"

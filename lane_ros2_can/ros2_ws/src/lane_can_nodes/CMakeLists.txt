@@ -9,10 +9,12 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(lane_post_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 # CAN FD 0x320 송신 노드 (SocketCAN, 손으로 쓴 코드 — 생성 코드 없음)
 add_executable(lane_can_tx_node src/lane_can_tx_node.cpp)
-ament_target_dependencies(lane_can_tx_node rclcpp std_msgs lane_post_msgs)
+ament_target_dependencies(lane_can_tx_node rclcpp std_msgs lane_post_msgs geometry_msgs sensor_msgs)
 
 install(TARGETS lane_can_tx_node DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS tools/can_tx_test.py DESTINATION lib/${PROJECT_NAME})

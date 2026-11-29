@@ -8,9 +8,13 @@ header.frame_id = 'cam:<프레임 번호>') 로 발행한다.
 - 칩 왕복 약 300 ms → 결과를 기다리지 않고 다음 장을 넣음 (동시 max_inflight 장, 기본 4). 넘치면 그 틱은 버림.
 - save_dir 를 주면 칩에 넣은 카메라 영상을 <save_dir>/<프레임 번호 6자리>.jpg 로 저장 (나중에 영상·검증용).
 - duration_s > 0 이면 그 시간 뒤 촬영을 멈추고, 남은 결과를 발행한 뒤 tail_s 초 뒤 chip.csv 를 쓰고 끝냄 (0 = Ctrl+C 까지).
-파라미터: hz, cam_fps, ip, max_inflight, duration_s, save_dir, log_csv, tail_s, chip_module_dir, pause_file (있으면 발행 멈춤)
+- 2026-11-29 infer:=chip (기본, 칩 안 블롭) | pc (카메라 영상만 칩에서 받고 차선 확률은 이 PC CPU 에서 OpenCV DNN + ONNX(pc_onnx) 로 추론).
+  pc 모드 전처리(letterbox)·후처리(_back·sigmoid·uint16 반올림)·발행 형식은 칩과 같음. ONNX 입력은 RGB 0~1 (블롭은 안에서 BGR→RGB·/255).
+  pc 모드도 카메라는 chip_replay.open(live=True) 그대로 엶 (검증된 경로; 칩 신경망은 올라가지만 쓰지 않음).
+파라미터: hz, cam_fps, ip, max_inflight, duration_s, save_dir, log_csv, tail_s, chip_module_dir, pause_file (있으면 발행 멈춤), infer, pc_onnx, pc_threads
 사용: ros2 run lane_chip_nodes lane_cam_node.py --ros-args -p duration_s:=60.0 -p save_dir:=/경로/cam -p log_csv:=/경로/chip.csv"""
 import array, collections, csv, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import cv2
 import rclpy
@@ -33,6 +37,16 @@ class LaneCamNode(Node):
         s.trigger = s.declare_parameter('trigger', 'timer').value                       # 2026-11-29: 'timer' = hz 마다 최신 장 (예전) · 'camera' = 카메라 프레임이 들어오는 즉시 칩에 넣음 (cam_fps 가 처리 주기)
         s.seq0 = None; s.n_skip = 0; s.resumed = False
         s.pause_file = s.declare_parameter('pause_file', '').value; s.paused = False   # 2026-11-29: 이 파일이 있으면 카메라·칩은 켠 채 발행만 멈춤 (run_live.sh stop/start)
+        s.infer = str(s.declare_parameter('infer', 'chip').value).lower()          # 2026-11-29: chip | pc
+        if s.infer not in ('chip', 'pc'): raise SystemExit(f'infer 는 chip 또는 pc (받은 값 {s.infer})')
+        s.pc_onnx = os.path.expanduser(s.declare_parameter('pc_onnx', home + '/models/a_yolom_n_cam01_ft1_672x384_lane_deliver/a_yolom_n_cam01_ft1_672x384_lane_only_672x384.onnx').value)
+        s.pc_threads = int(s.declare_parameter('pc_threads', 0).value)                # 0 = OpenCV 기본
+        s.net = None
+        if s.infer == 'pc':                                                              # 칩·카메라 열기 전에 모델부터 확인 (파일 없으면 카메라 안 켬)
+            if not os.path.isfile(s.pc_onnx): raise SystemExit(f'pc 추론 ONNX 없음: {s.pc_onnx}')
+            if s.pc_threads > 0: cv2.setNumThreads(s.pc_threads)
+            s.net = cv2.dnn.readNetFromONNX(s.pc_onnx); s.net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV); s.net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
+            s.pool = ThreadPoolExecutor(max_workers=1)                                   # 한 장씩 순서대로 (칩 입력 큐처럼 결과 기다리지 않고 다음 틱 진행)
         sys.path.insert(0, mod_dir)
         import chip_replay as cr
         import depthai as dai
@@ -42,13 +56,18 @@ class LaneCamNode(Node):
         s.get_logger().info(f'칩·카메라 연결 {info["device_id"]} ({s.ip}), 블롭 {info["blob"]} SHAVE {info["shaves"]}, 입력 {info["input"]}, 카메라 {s.cam_fps:g} fps, 여는 데 {time.time() - t:.1f} s')
         s.q_in, s.q_out, s.q_cam = cr._S['in_q'], cr._S['out_q'], cr._S['cam_q']
         t = time.time()
-        for _ in range(2): cr.infer_live(timeout_s=10)                 # 워밍업 (첫 추론이 느림)
-        s.get_logger().info(f'칩 워밍업 2회 {time.time() - t:.1f} s')
+        if s.infer == 'chip':
+            for _ in range(2): cr.infer_live(timeout_s=10)             # 워밍업 (첫 추론이 느림)
+            s.get_logger().info(f'칩 워밍업 2회 {time.time() - t:.1f} s')
+        else:
+            if list(info['input']) != [672, 384]: raise SystemExit(f'pc 추론 ONNX 는 672x384 인데 카메라 입력이 {info["input"]}')
+            for _ in range(2): s.pc_run(np.full((384, 672, 3), 114, np.uint8))
+            s.get_logger().info(f'PC 추론 (CPU, OpenCV {cv2.__version__} DNN, 스레드 {cv2.getNumThreads()}) {os.path.basename(s.pc_onnx)} 워밍업 2회 {time.time() - t:.1f} s')
         s.pub = s.create_publisher(LaneProb, '/lane/prob', 10); s.pub_img = s.create_publisher(Image, '/lane/cam_image', 10)
         s.pending = collections.deque(); s.frame = 0; s.rows = []; s.n_drop = 0; s.n_nocam = 0; s.n_pub = 0; s.seq_bad = 0
         s.stop_cap = False; s.done_t = None; s.t0 = time.monotonic()
         s.create_timer(1.0 / s.hz, s.capture); s.create_timer(0.005, s.poll)
-        s.get_logger().info(f'lane_cam_node 시작: 카메라 → 칩 ' + (f'카메라 프레임마다 ({s.cam_fps:g} fps, 들어오는 즉시)' if s.trigger == 'camera' else f'{s.hz:g} Hz') + f' (동시 최대 {s.max_inflight}장) → /lane/prob · /lane/cam_image'
+        s.get_logger().info(f'lane_cam_node 시작: 카메라 → ' + ('칩 추론 ' if s.infer == 'chip' else 'PC 추론 ') + (f'카메라 프레임마다 ({s.cam_fps:g} fps, 들어오는 즉시)' if s.trigger == 'camera' else f'{s.hz:g} Hz') + f' (동시 최대 {s.max_inflight}장) → /lane/prob · /lane/cam_image'
                             + (f', {s.duration:g} s 뒤 끝' if s.duration > 0 else ', Ctrl+C 로 끝'))
 
     def capture(s):                                                     # trigger=timer: hz 마다 가장 최근 카메라 장
@@ -92,17 +111,28 @@ class LaneCamNode(Node):
             s.n_drop += 1; s.rows.append([frame, t_cap - s.t0, '', '', len(s.pending), 1, int(cam.getSequenceNum())]); return   # 1 = 칩 밀림
         img = cam.getCvFrame()
         canvas, info = s.cr._prep(img, 'letterbox', -1)
+        if s.infer == 'pc':
+            s.pending.append((frame, info, t_cap, stamp, img, int(cam.getSequenceNum()), s.pool.submit(s.pc_run, canvas))); return
         f = s.dai.ImgFrame(); f.setCvFrame(canvas, s.dai.ImgFrame.Type.BGR888p); f.setSequenceNum(frame)
-        s.q_in.send(f); s.pending.append((frame, info, t_cap, stamp, img, int(cam.getSequenceNum())))
+        s.q_in.send(f); s.pending.append((frame, info, t_cap, stamp, img, int(cam.getSequenceNum()), None))
+
+    def pc_run(s, canvas):                                              # BGR 캔버스 672x384 → lane (2,384,672) 로짓 (칩 getTensor('lane')[0] 과 같은 모양)
+        s.net.setInput(cv2.dnn.blobFromImage(canvas, 1.0 / 255.0, swapRB=True))
+        return np.asarray(s.net.forward('lane'), np.float32)[0]
 
     def poll(s):
         if s.trigger == 'camera': s.cam_poll()
         while s.pending:
-            msg = s.q_out.tryGet()
-            if msg is None: break
-            frame, info, t_cap, stamp, img, cseq = s.pending.popleft()
-            if int(msg.getSequenceNum()) != frame: s.seq_bad += 1
-            lane = np.asarray(msg.getTensor('lane', dequantize=True), np.float32)[0]
+            if s.infer == 'pc':
+                if not s.pending[0][6].done(): break
+                frame, info, t_cap, stamp, img, cseq, fut = s.pending.popleft()
+                lane = fut.result()
+            else:
+                msg = s.q_out.tryGet()
+                if msg is None: break
+                frame, info, t_cap, stamp, img, cseq, _ = s.pending.popleft()
+                if int(msg.getSequenceNum()) != frame: s.seq_bad += 1
+                lane = np.asarray(msg.getTensor('lane', dequantize=True), np.float32)[0]
             d = s.cr._back(lane[1] - lane[0], info)
             p16 = np.round(1.0 / (1.0 + np.exp(-np.clip(d, -50, 50))) * 65535).astype(np.uint16)
             prob = p16.astype(np.float32) / 65535.0
@@ -121,7 +151,7 @@ class LaneCamNode(Node):
 
     def finish(s):
         lat = np.array([r[3] for r in s.rows if r[5] == 0], float)
-        s.get_logger().info(f'끝: 프레임 {s.frame} · 발행 {s.n_pub} · 칩 밀려 버림 {s.n_drop} · 카메라 없음 {s.n_nocam} · 지나간 카메라 장 {s.n_skip} · 칩 순번 불일치 {s.seq_bad}'
+        s.get_logger().info(f'끝 ({s.infer} 추론): 프레임 {s.frame} · 발행 {s.n_pub} · 칩 밀려 버림 {s.n_drop} · 카메라 없음 {s.n_nocam} · 지나간 카메라 장 {s.n_skip} · 칩 순번 불일치 {s.seq_bad}'
                             + (f' · 지연 중앙값 {np.median(lat):.0f} ms (최대 {lat.max():.0f})' if lat.size else ''))
         s.write_csv(); raise SystemExit
 

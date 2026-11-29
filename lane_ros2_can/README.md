@@ -17,7 +17,8 @@
 ```
 OAK 카메라(5 fps) → 호스트 → 칩 A-YOLOM 차선 확률맵 (lane_cam_node)
   → lane_cand_node (BEV·RANSAC 후보) → lane_state_node (좌우 차선) → lane_post_node (status·경로)
-  → lane_can_tx_node (0x320, can0, 20 Hz)  + GPS 더미 0x321 · 실시간 화면 lane_live_viewer
+  → lane_can_tx_node (0x320, can0, 20 Hz, GPS 헤딩 지연 보정 선택)  · 실시간 화면 lane_live_viewer
+GPS_MODE=halla: ~/halla_ws 한라 GPS·RTK FUSED 경로 추종 → aurix_bridge tx_channels=waypoint 로 0x321 만 + RViz(목적지 클릭·목적지까지 경로)
 ```
 
 ## 실행 (카메라 PC)
@@ -39,14 +40,18 @@ GO=시작 bash ~/car_setup/drive_start.sh      # 점검 → 질문 2개 → 실�
 |---|---|---|
 | `COEF_SCALE` | 1.0 | 조향 배율 (C0~C3 에 곱함) |
 | `MAX_SPEED` | 200 | 최대속도 km/h×100 |
-| `LOOKAHEAD` | 2.0 | 화면 주시거리 m (표시용) |
+| `LOOKAHEAD` | 3.5 | 화면 주시거리 m (표시용) |
 | `WHEELBASE` | 0.44 | 화면 δ 계산용 축거 m |
-| `CAM_HEIGHT` | 1.2 | 카메라 높이 m (차선 BEV 계산·화면) |
+| `CAM_HEIGHT` | 1.1 | 카메라 높이 m (차선 BEV 계산·화면) |
 | `CAM_PITCH` | 2.4 | 카메라 피치 deg |
+| `HEADING_COMP` | 1 | GPS 헤딩 지연 보정 (구간 시작 때 `/gps1/fix` 유효 확인 후 켬, `gps_fix_check.py`) |
+| `GPS_MODE` | halla | halla = 한라 GPS(0x321 만 송신, RViz 같이 뜸) · dummy = 예전 GPS 더미 · off |
 
 차량 실제 제원(AURIX 축거 0.44 m, 조향 ±27°, 곡률 한계 1.2 1/m 등)은 AURIX 펌웨어 `VehicleManager.h` 값이라 여기서 바뀌지 않는다.
 
 ## 주의
+
+- `GPS_MODE=halla` 는 이 폴더에 없는 `~/halla_ws`(한라 GPS 공유본을 이 PC에서 수정·빌드: aurix_bridge `tx_channels`, RViz 목적지 경로 표시)가 있어야 한다. 위성지도는 `~/FMA_ws` 의 rviz_satellite 를 쓴다.
 
 - `ros2_ws/src/lane_nodes/gen/cand/lane_cand.cpp` 는 MATLAB Coder 생성 코드에 카메라 높이·피치 파라미터(`lane_cand_set_camera`)를 손으로 추가했다. 높이 1.2 m 는 MATLAB 원본(0.98 m)과 달라서 MIL 기준과 비트 일치하지 않는다.
 - 카메라 내부 파라미터(fx 516.95 등)는 이전 카메라 본체 값이다. 지금 본체(194430107143387E00)는 fx 512.17.

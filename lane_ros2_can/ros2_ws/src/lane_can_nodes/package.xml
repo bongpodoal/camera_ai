@@ -9,6 +9,8 @@
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
   <depend>lane_post_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>lane_msgs</exec_depend>
   <exec_depend>lane_post_nodes</exec_depend>

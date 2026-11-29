@@ -15,7 +15,11 @@ import cv2
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Int32MultiArray, Float64MultiArray, Int32, Bool, String
+from rclpy.qos import QoSProfile, DurabilityPolicy
+from sensor_msgs.msg import NavSatFix
+from geometry_msgs.msg import PoseStamped
+from rclpy.qos import qos_profile_sensor_data
 from lane_post_msgs.msg import LanePost
 from rcl_interfaces.msg import ParameterDescriptor
 from PIL import Image as PImage, ImageDraw, ImageFont
@@ -101,6 +105,17 @@ class Viewer(Node):
         s.create_subscription(Image, '/lane/cam_image', s.on_img, 10)
         s.create_subscription(LanePost, '/lane/post', s.on_post, 10)
         s.create_subscription(Int32MultiArray, '/lane/can_tx', s.on_tx, 50)
+        s.hc_on = bool(s.declare_parameter('heading_comp', False).value)                      # 2026-11-29 GPS 상태 표시: run_live.sh 가 이번 구간 보정 켬/끔을 넘김
+        s.gfix = None; s.gfix_t = None; s.ghead_t = None; s.hc = None; s.hc_t = None
+        s.create_subscription(NavSatFix, '/gps1/fix', s.on_gfix, qos_profile_sensor_data)
+        s.create_subscription(PoseStamped, '/heading/gps_only_pose', lambda m: setattr(s, 'ghead_t', time.time()), qos_profile_sensor_data)
+        s.create_subscription(Float64MultiArray, '/lane/heading_comp', s.on_hc, 50)
+        # 2026-11-29 한라 GPS (GPS_MODE=halla): 0x321 은 버스에서 풀고, 추종 상태는 토픽으로 (latched 라 TRANSIENT_LOCAL)
+        s.g321 = None; s.g321_t = None; s.hl = {}
+        lq = QoSProfile(depth=1); lq.durability = DurabilityPolicy.TRANSIENT_LOCAL
+        for tp, ty, k in (('/current_waypoint_index1', Int32, 'wp'), ('/rtk_fixed1', Bool, 'rtk'), ('/vehicle_heading_valid1', Bool, 'hv'),
+                          ('/jigu/destination/waypoint_number', Int32, 'goal'), ('/jigu/destination/status', String, 'st')):
+            s.create_subscription(ty, tp, (lambda k: lambda m: s.hl.__setitem__(k, (m.data, time.time())))(k), lq)
         s.run = True; threading.Thread(target=s.can_loop, daemon=True).start()
         s.vw = None
         if s.rec_path and s.rec_path != 'none':
@@ -126,6 +141,44 @@ class Viewer(Node):
         st = m.header.stamp; s.lat_cam = time.time() - (st.sec + st.nanosec * 1e-9) if st.sec > 0 else float('nan')   # 카메라 촬영(칩에 넣은) 시각 → 후처리 받은 시각
         with s.lock: s.hist.append((time.time() - s.t0, m.status, None))
 
+    def on_gfix(s, m): s.gfix = m.status.status; s.gfix_t = time.time()
+    def on_hc(s, m): s.hc = list(m.data); s.hc_t = time.time()   # [프레임, 지연 s, 요레이트 °/s, 속도 m/s, Δψ °, d m, 적용 1/0, 헤딩 샘플 수]
+
+    def gps_items(s, x0, y, items):                                                          # 2026-11-29 GPS 상태 2줄
+        t = time.time(); FN = {-1: 'fix 없음', 0: 'fix', 1: 'DGPS fix', 2: 'RTK fix'}
+        if s.gfix_t is None or t - s.gfix_t > 2.0: fx, fok = ('수신 없음' if s.gfix_t is None else f'끊김 {t - s.gfix_t:.0f} s'), False
+        else: fx, fok = FN.get(s.gfix, f'상태 {s.gfix}'), s.gfix >= 0
+        hok = s.ghead_t is not None and t - s.ghead_t <= 1.0
+        hc = s.hc if (s.hc_t is not None and t - s.hc_t <= 1.0) else None
+        ap = hc is not None and hc[6] > 0.5
+        if not s.hc_on: cs, bg = '보정 끔', (120, 120, 120)
+        elif ap: cs, bg = '보정 적용 중', (51, 166, 51)
+        else: cs, bg = '보정 대기 (원래 계수)', (0, 140, 230)
+        if s.hc_on and not fok: bg = (38, 38, 217)
+        items.append(((x0, y + 2), f'GPS  {fx} · 헤딩 {"유효" if hok else "없음"} · {cs}', 17, (255, 255, 255), bg)); y += 28
+        if hc is not None and ap: items.append(((x0, y), f'지연 {hc[1] * 1000:.0f} ms · Δψ {hc[4]:+.2f}° · d {hc[5]:.2f} m · {hc[3]:.2f} m/s', 15, (40, 40, 40), None))
+        elif hc is not None: items.append(((x0, y), f'지연 {hc[1] * 1000:.0f} ms · 헤딩 샘플 {int(hc[7])} (직선 주행 필요)', 15, (40, 40, 40), None))
+        else: return y   # 2026-11-29 보정 기록 없으면 줄 생략 (공간)
+        return y + 22
+
+    def gps321_items(s, x0, y, items):                                                       # 2026-11-29 한라 GPS 0x321 2줄
+        t = time.time(); ZN = {0: 'Normal', 8: 'GPS Only', 9: '저속', 5: 'MRM'}
+        g = s.g321 if (s.g321_t is not None and t - s.g321_t <= 1.0) else None
+        if g is None: txt, bg = f'0x321 ' + ('없음' if s.g321_t is None else f'끊김 {t - s.g321_t:.0f} s') + f' · 버스 {s.aur:.0f}/s', (120, 120, 120)
+        else:
+            act = g['guard'] == 'OK-ACTIVE'
+            bg = (51, 166, 51) if act else ((120, 120, 120) if g['guard'] == 'OK-INACTIVE' else (38, 38, 217))
+            txt = f'0x321 {"활성" if act else ("비활성" if g["guard"] == "OK-INACTIVE" else "거부 " + g["guard"])} · {ZN.get(g["zone"], g["zone"])}' + (f' · {g["vmax"]:.1f} km/h' if act else '')
+        items.append(((x0, y + 2), txt, 17, (255, 255, 255), bg)); y += 28
+        hv = lambda k: s.hl[k][0] if k in s.hl else None
+        if s.hl:
+            rtk, hd, wp, goal = hv('rtk'), hv('hv'), hv('wp'), hv('goal')
+            st = str(hv('st') or ''); fin = st.startswith('GOAL REACHED')
+            line = f'RTK {"고정" if rtk else "없음"} · 헤딩 {"유효" if hd else "없음"} · WP {wp + 1 if wp is not None and wp >= 0 else "-"} → ' + ('도착' if fin else (f'목적지 {goal}' if goal and goal > 0 else '목적지 없음'))
+            items.append(((x0, y), line, 15, (40, 40, 40), None)); y += 20
+        else: items.append(((x0, y), '한라 GPS 추종 상태 없음', 15, (40, 40, 40), None)); y += 20
+        return y + 2
+
     def on_tx(s, m):
         s.tx = list(m.data); s.n_tx += 1
 
@@ -136,13 +189,18 @@ class Viewer(Node):
                           can_filters=[{'can_id': 0x320, 'can_mask': 0x7FF}, {'can_id': 0x321, 'can_mask': 0x7FF}])
         except Exception as e:
             s.get_logger().error(f'{s.iface} 열기 실패: {e}'); return
-        last_t = None; last_seq = None
+        last_t = None; last_seq = None; last_seq321 = None
         while s.run:
             msg = bus.recv(0.5)
             if msg is None: continue
             d = bytes(msg.data)
-            if msg.arbitration_id == 0x321:
-                s.n321 += 1; continue
+            if msg.arbitration_id == 0x321:                                                   # 2026-11-29: 0x321 도 AURIX 가드로 풀어 표시
+                g = aurix_guard(0x321, d, last_seq321) if len(d) >= 32 else 'Dlc'
+                vmax = struct.unpack('<h', d[22:24])[0] / 100 if len(d) >= 32 else float('nan')
+                with s.lock:
+                    s.n321 += 1; s.g321 = dict(guard=g, req=d[2] if len(d) > 2 else -1, zone=d[3] if len(d) > 3 else -1, vmax=vmax); s.g321_t = time.time()
+                last_seq321 = d[1] if len(d) > 1 else None
+                continue
             if len(d) < 32: continue
             g = aurix_guard(0x320, d, last_seq)
             ok = crc8(bytes((0x03, 0x20)) + d[:31]) == d[31]
@@ -248,12 +306,12 @@ class Viewer(Node):
             items.append(((x0, y), 'C2 %+.5f   C3 %+.6f' % rx['c'][2:], 15, (40, 40, 40), None)); y += 23
         else:
             items.append(((x0, y), '0x320 아직 없음', 15, (40, 40, 40), None)); y += 22
-        items.append(((x0, y), f'0x321 GPS {s.n321}개 · 버스 초당 {s.aur:.0f}', 15, (40, 40, 40), None)); y += 22
+        y = s.gps321_items(x0, y, items)
         if rx is not None:
             g = rx['guard']; gc = (51, 166, 51) if g == 'OK-ACTIVE' else ((120, 120, 120) if g == 'OK-INACTIVE' else (38, 38, 217))
             nrej = sum(v for k, v in s.guard.items() if not k.startswith('OK'))
-            items.append(((x0, y + 2), f'AURIX 가드: {g}', 17, (255, 255, 255), gc)); y += 28
-            items.append(((x0, y), f'누적 ACTIVE {s.guard["OK-ACTIVE"]} · INACTIVE {s.guard["OK-INACTIVE"]} · 거부 {nrej}', 15, (40, 40, 40), None)); y += 22
+            items.append(((x0, y + 2), f'AURIX 가드: {g} · 거부 {nrej}', 17, (255, 255, 255), gc)); y += 28   # 2026-11-29 누적 줄은 공간 때문에 뺌 (끝날 때 로그에 남음)
+        y = s.gps_items(x0, y, items)
         # 아래: 받은 바이트 + 최근 30 s 조향·status
         if rx is not None:
             hx = rx['d'].hex(' ').upper()
