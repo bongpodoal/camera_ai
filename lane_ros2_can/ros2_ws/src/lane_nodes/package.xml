@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lane_nodes</name>
+  <version>0.1.0</version>
+  <description>차선 인지 노드: lane_cand_node (확률맵→후보), lane_state_node (스테이트머신). MATLAB Coder 생성 C++ 포함</description>
+  <maintainer email="kbc6710@gmail.com">bong9ry</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>lane_msgs</depend>
+  <exec_depend>rclpy</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lane_can_nodes</name>
+  <version>0.1.0</version>
+  <description>CAN FD 송신 노드: lane_can_tx_node (/lane/post → CAN ID 0x320, 32 Byte, 20 Hz, SocketCAN)</description>
+  <maintainer email="todo@todo.todo">yeonwoo</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>lane_post_msgs</depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>lane_msgs</exec_depend>
+  <exec_depend>lane_post_nodes</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
