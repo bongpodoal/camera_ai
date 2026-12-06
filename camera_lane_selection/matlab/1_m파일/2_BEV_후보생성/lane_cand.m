@@ -12,6 +12,10 @@ function varargout = lane_cand(stage, varargin)
 %     [nCand, candP, candXr, candConf] = lane_cand('collect', lane1, ..., lane8)   % ④ 왼쪽(Y 큰 것)→오른쪽 순으로 정렬해 후보 목록 만들기
 %     lane_cand('run', '002502_prob.png')                               % (MATLAB 전용) 확률맵 PNG 파일 이름만 줘도 됨: 현재 폴더 → 이 파일 폴더 → 프로젝트 루트(및 lane_mask/)에서 찾고, 프레임 번호는 이름에서 읽음
 %   주의: 난수는 (프레임 번호, 차선 번호)로 시드하는 고정 생성기라 프레임마다 결과가 정해져 있다 (MATLAB randperm 과 같은 난수열은 아님 → 같은 차선이라도 인라이어 경계의 아주 작은 차이가 날 수 있음).
+%   2026-12-06 수정 1 (라인 셀렉션 오류): 연석이 두 줄(위·아래 모서리, 약 0.2 m 간격)로 잡히면 RANSAC·3차 피팅이 두 줄을 섞어 기울기·곡률 검사에서 떨어져 후보가 안 나왔음
+%     → ② 후보 점에서 같은 행의 Merge(0.35 m) 안 두 선분은 점 하나(차량 축에서 먼 쪽)로, ③-c 3차가 검사에서 떨어지면 직선으로 다시 검사. 원본은 ../00_백업_원본/m파일/lane_cand.m
+%   2026-12-06: cfg H 0.98 → 1.2 (실차 생성 코드를 만들 때 값과 같게. 0.98 로 생성하면 MATLAB Coder 가 영상 세로 범위 검사를 지워서 1.1 m 실행 때 범위 밖을 읽음).
+%     실제 높이·피치는 생성 C++ 의 lane_cand_set_camera 로 정함 (02_생성코드/patch_cand_camera.py)
 %   설정은 맨 아래 cfg_() 상수. 입력 확률맵은 모델 출력(0~1). 신경망 추론은 이 파일에 포함하지 않음.
     switch stage
         case 'run'
@@ -38,9 +42,9 @@ end
 
 % ================================================================ 설정 (상수)
 function cfg = cfg_()
-    cfg = struct('Xmax', 7, 'Xmin', 2.35, 'Yhalf', 3, 'Res', 0.02, 'fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 0.98, 'pitchDeg', 2.4, ...
+    cfg = struct('Xmax', 7, 'Xmin', 2.35, 'Yhalf', 3, 'Res', 0.02, 'fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 1.2, 'pitchDeg', 2.4, ...
         'Thr', 0.5, 'XuseMin', 2.4, 'XuseMax', 7, 'RowStep', 0.08, 'WMin', 0.03, 'WMax', 0.45, 'MaxPts', 512, 'MaxLanes', 8, 'Tol', 0.12, 'MinPoints', 12, 'MinSpan', 1.0, ...
-        'MaxGap', 1.5, 'ShortSpan', 1.8, 'Suppress', 0.5, 'nIt', 400);
+        'MaxGap', 1.5, 'ShortSpan', 1.8, 'Suppress', 0.5, 'nIt', 400, 'Merge', 0.35);   % Merge(12-06 수정 1): 같은 행 두 줄을 한 점으로 합치는 거리 (m)
 end
 
 % ================================================================ 전체 한 번에
@@ -90,7 +94,12 @@ function [pts, pw, nPts] = points_(bevP)
                 t = c - 1; wm = (t - s + 1) * cfg.Res;                              % 연속 구간 s..t 와 실제 폭(m)
                 if wm >= cfg.WMin && wm <= cfg.WMax && nPts < cfg.MaxPts
                     acc = 0; for j = s:t, acc = acc + bevP(r, j); end
-                    nPts = nPts + 1; pts(nPts, :) = [X, cfg.Yhalf - ((s + t) / 2 - 1) * cfg.Res]; pw(nPts) = acc / (t - s + 1);
+                    Yn = cfg.Yhalf - ((s + t) / 2 - 1) * cfg.Res;
+                    if nPts > 0 && pts(nPts, 1) == X && abs(Yn - pts(nPts, 2)) < cfg.Merge   % (12-06 수정 1) 같은 행에서 바로 옆(Merge 안) 선분 = 한 선이 두 줄로 잡힌 것 (연석 위·아래 모서리)
+                        if abs(Yn) > abs(pts(nPts, 2)), pts(nPts, 2) = Yn; pw(nPts) = acc / (t - s + 1); end   %   → 점 하나만: 차량 축에서 먼 쪽 (가까이서 남는 줄과 이어지게)
+                    else
+                        nPts = nPts + 1; pts(nPts, :) = [X, Yn]; pw(nPts) = acc / (t - s + 1);
+                    end
                 end
             else
                 c = c + 1;
@@ -153,6 +162,11 @@ function [lane, leftNext] = validate_(pts, pw, ii, cf, xr, n, left, ok)
     msk = ii > 0; X = pts(:, 1); Y = pts(:, 2); for q = 1:N, if msk(q), leftNext(q) = 0; end, end                  % 이 선에 쓴 점은 다음 차선 후보에서 제외 (검증 통과 여부와 무관)
     yh = ((cf(4) * X + cf(3)) .* X + cf(2)) .* X + cf(1); res = (yh - Y) .* double(msk); rms = sqrt(sum(res .^ 2) / n);
     valid = (xr(2) - xr(1)) >= cfg.MinSpan && n >= cfg.MinPoints && abs(cf(2)) < 0.8 && abs(cf(3)) < 0.15 && rms < cfg.Tol;
+    if ~valid && (xr(2) - xr(1)) >= cfg.MinSpan && n >= cfg.MinPoints && cf(3) ~= 0  % (12-06 수정 1) 3차가 기울기·곡률·잔차 검사에서 떨어지면 직선으로 다시 맞춰 한 번 더 검사
+        m = double(msk); c = ([X ones(N, 1)] .* m) \ (Y .* m); cf = [c(2) c(1) 0 0];   %   (3~7 m 짧은 구간의 3차는 조금만 휘어도 X=0 쪽 기울기가 커짐)
+        yh = cf(2) * X + cf(1); res = (yh - Y) .* m; rms = sqrt(sum(res .^ 2) / n);
+        valid = abs(cf(2)) < 0.8 && rms < cfg.Tol;
+    end
     if valid
         lane = [1 cf xr (sum(pw .* double(msk)) / n) * min(1, (xr(2) - xr(1)) / 8) n];
         near = abs(yh - Y) < cfg.Suppress & X >= xr(1) - 1 & X <= xr(2) + 1; for q = 1:N, if near(q), leftNext(q) = 0; end, end

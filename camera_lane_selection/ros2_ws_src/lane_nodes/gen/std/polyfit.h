@@ -4,8 +4,8 @@
 // government, commercial, or other organizational use.
 // File: polyfit.h
 //
-// MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-26 20:36:32
+// MATLAB Coder version            : 26.2
+// C/C++ source code generated on  : 06-Dec-2026 21:22:50
 //
 
 #ifndef POLYFIT_H
@@ -18,9 +18,9 @@
 
 // Function Declarations
 namespace coder {
-void b_polyfit(const double x[30], const double y[30], double p[4]);
+void b_polyfit(const double x[30], const double y[30], double coeffs[4]);
 
-void polyfit(const double x[20], const double y[20], double p[2]);
+void polyfit(const double x[20], const double y[20], double coeffs[2]);
 
 } // namespace coder
 

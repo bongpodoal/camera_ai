@@ -22,6 +22,16 @@ function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, c
 %   가상선 조건(11-25): 가상선 a0 가 그쪽 마지막 실측 선(mL·mR)보다 10% 넘게 다르면 그 실측 선 유지, 처음 50프레임 제외
 %   실측 선 변화 제한(11-25 변경): a0 가 직전 선과 1 m 이상 다르면 직전 선 유지(최대 5프레임 = 1 s), 1 s 넘게 계속되면 새 선 인정
 %   a0 범위 검사(11-25): 실측 선 a0 가 왼쪽 0~4 m · 오른쪽 −4~0 m 밖이면 1 s 대기(이전 선 → 가상선 → 없음), 1 s 넘게 계속되면 인정
+%   12-06 수정(라인 셀렉션 오류, 원본 ../00_백업_원본/m파일/lane_std_core.m):
+%     수정 2: 직전 선이 가상선에서 이어진 것(실측 근거 없음)이면 신뢰도 ≥ 0.25 · 길이 ≥ 3 m 실측 후보는 a0 변화 제한(0.5 m) 없이 받음 (2502~2535 오른쪽 가짜 −1.3 m 고착)
+%     수정 3: 신뢰도 < 0.15 또는 길이 < 2 m 후보는 버림 (짧고 약한 조각을 실측 H 로 받아 C0 가 튀던 것)
+%   12-06 v2 (피드백 2, 수정1 위에 추가, 수정1 파일 ../00_백업/m파일_수정1):
+%     두 선 모두 실측 아님(예측·가상) 상태는 최대 5프레임(1 s), 넘으면 차선 없음
+%     방안 4: 실측 뒤 5프레임 안에 놓친 쪽은 가상선 대신 자기 선 예측 유지 · a0 유지 횟수 초기화 안 함 · 가상선 a0 이동 프레임당 0.1 m
+%     방안 5: 차로 폭 = 양쪽 믿을 만한 실측의 최근 20개 중앙값 · 방안 6: 짝 선 폭이 학습 폭과 0.6 m 넘게 다르면 짝으로 안 씀
+%     평행: 한쪽이 옛 선·유지 선(내부 src 4)이고 반대쪽이 실측이면 a0 만 남기고 기울기·곡률은 반대쪽 실측 선을 따름 (12-06, 77.6~79 s 피드백)
+%     옛 선 제한: 가상선 대신 마지막 실측 선을 쓰는 규칙(vgate_)은 그 쪽 실측 뒤 1 s(OldMax 5프레임) 안일 때만, 단 가상선이 차 중심 1.2 m 안쪽이고 옛 선이 바깥이면 옛 선 (12-06)
+%     방안 7(곡선·10 m)은 넣었다가 되돌림 (12-06, 사용자 지시) → 00_백업/수정2_방안7포함
 %   제한(문서): 선정 방식은 nearest + AxisSingle + 가상선 prev 로 고정. 프레임 번호가 끊기면 대기 중이던 프레임(최대 2개)은 출력 없이 버리고 초기화.
     NMAX = 8; MAXQ = 3; MAXH = 8; cfg = cfg_();
     persistent lv yawPrev
@@ -74,7 +84,9 @@ function cfg = cfg_()
     cfg = struct('FPS', 5, 'Speed', 1.0, 'Alpha', 0.7, 'Gate', 0.6, 'MaxCoast', 25, 'LinConf', 0.35, 'AxisX', 6, 'WidthMin', 2.5, 'WidthMax', 5.0, 'Wnom', 3.5, ...
         'HoldMax', 10, 'SlopeBlend', 0.8, 'GapTol', 0.3, 'MinRun', 1, ...
         'A0Gate', 0, 'A1Gate', 0, 'A0Abs', 0.5, 'A0HoldMax', 10, ...  실측 선 변화 제한(11-25): a0 가 직전 선과 0.5 m 이상(11-25 에 1 → 0.5) 다르면 직전 선 유지, 0.5 m 이상 차이가 10프레임(2 s, 11-25 에 1 → 2 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
-        'VGate', 0.1, 'GateWarm', 50, 'RangeMax', 3, 'RangeHold', 5);   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
+        'VGate', 0.1, 'GateWarm', 50, 'RangeMax', 3, 'RangeHold', 5, ...
+        'WeakConf', 0.15, 'WeakSpan', 2.0, 'StrongConf', 0.25, 'StrongSpan', 3.0, ...
+        'BothMax', 5, 'HoldOwnN', 5, 'VRate', 0.1, 'WConf', 0.2, 'WSpan', 2.5, 'WMinN', 5, 'WTol', 0.6, 'OldMax', 5, 'VMinOff', 1.2);   % (12-06 v2) BothMax: 두 선 모두 실측 아님 최대 5프레임(1 s) · HoldOwnN: 실측 뒤 5프레임 안이면 가상선 대신 자기 선 예측 · VRate: 가상선 a0 프레임당 최대 이동(m) · WConf·WSpan·WMinN: 폭 학습 조건·최소 개수 · WTol: 짝 선 폭 허용차(m) · OldMax: 마지막 실측 선(옛 선)은 실측 뒤 이 프레임 수(5 = 1 s) 안일 때만 가상선 대신 씀 · VMinOff: 단, 가상선이 차 중심 1.2 m 안쪽이고 옛 선은 바깥이면 오래돼도 옛 선   % (12-06 수정 3) 신뢰도 < WeakConf 또는 길이 < WeakSpan 후보는 버림 · (12-06 수정 2) 가상선에서 이어진 선이면 신뢰도 ≥ StrongConf · 길이 ≥ StrongSpan 실측 후보는 a0 변화 제한 없이 받음   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
 end
 function n = srcnum_(s), if s == 1 || s == 2, n = 1; elseif s == 4, n = 2; else, n = 0; end, end   % 내부 src: 0 없음 1 measured 2 fused 3 virtual 4 predicted
 function a = wrap180_(a), a = mod(a + 180, 360) - 180; end
@@ -82,7 +94,7 @@ function a = wrap180_(a), a = mod(a + 180, 360) - 180; end
 % ================================================================ 자료형 (선 = v 유효, p 계수, xr 범위, conf, id 후보 번호)
 function l = ln0_(), l = struct('v', false, 'p', zeros(1, 4), 'xr', zeros(1, 2), 'conf', 0, 'id', 0); end
 function l = mkln_(p, xr, conf, id), l = struct('v', true, 'p', [p(1) p(2) p(3) p(4)], 'xr', [xr(1) xr(2)], 'conf', conf, 'id', id); end
-function S = S0_(cfg), S = struct('v', false, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'coast', 0, 'conf', 0, 'vL', false, 'vR', false, 'hL', 0, 'hR', 0, 'gL', 0, 'gR', 0, 'mL', ln0_(), 'mR', ln0_(), 'nF', 0, 'cL', 0, 'cR', 0); end
+function S = S0_(cfg), S = struct('v', false, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'coast', 0, 'conf', 0, 'vL', false, 'vR', false, 'hL', 0, 'hR', 0, 'gL', 0, 'gR', 0, 'mL', ln0_(), 'mR', ln0_(), 'nF', 0, 'cL', 0, 'cR', 0, 'fL', false, 'fR', false, 'kL', 99, 'kR', 99, 'Wh', zeros(1, 20), 'nW', 0, 'bN', 0); end   % (12-06 v2) kL·kR 마지막 실측 뒤 프레임 수, Wh·nW 폭 기록(최근 20개), bN 두 선 모두 실측 아닌 연속 프레임 수   % fL·fR(12-06 수정 2): 지금 선이 가상선에서 이어진 것(실측 근거 없음)
 function r = res0_(cfg), r = struct('state', 5, 'srcL', 0, 'srcR', 0, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'conf', 0, 'lid', 0, 'rid', 0); end
 function lv = lv0_(cfg)
     q = struct('C', repmat(ln0_(), 8, 1), 'nC', 0, 'frame', 0, 'dt', 0.2, 'v', 1, 'dpsi', 0);
@@ -106,7 +118,9 @@ end
 
 % ================================================================ 한 프레임: 후보 → LinConf → (제외) → 선정
 function [res, S] = frame_(cands, nC, f, S, prevFr, dt, vEgo, dpsi, exL, exR, cfg)
-    Cl = cands;
+    Cl = repmat(ln0_(), 8, 1); m0 = 0;                                               % (12-06 수정 3) 짧거나(WeakSpan 미만) 신뢰도 낮은(WeakConf 미만) 후보는 실측(H)으로 받지 않도록 버림
+    for q = 1:nC, if cands(q).conf >= cfg.WeakConf && (cands(q).xr(2) - cands(q).xr(1)) >= cfg.WeakSpan, m0 = m0 + 1; Cl(m0) = cands(q); end, end
+    nC = m0;
     for q = 1:nC                                                                     % LinConf: 신뢰도 낮은 후보는 곡률을 버리고 직선으로 다시 피팅
         if Cl(q).conf < cfg.LinConf && (abs(Cl(q).p(3)) > 0 || abs(Cl(q).p(4)) > 0)
             X = linspace(Cl(q).xr(1), Cl(q).xr(2), 20); c = polyfit(X(:), ev_(Cl(q), X(:)), 1); Cl(q).p = [c(2) c(1) 0 0];
@@ -122,7 +136,7 @@ end
 
 % ================================================================ 한 프레임 선정 (select_ 와 같음: nearest · AxisSingle · virtual 'prev')
 function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
-    if isnan(f) || f - prevFr ~= 1, Wk = S.W; S = S0_(cfg); S.W = Wk; end   % 번호가 끊겨도 마지막 차로 폭은 기억 (11-26)
+    if isnan(f) || f - prevFr ~= 1, Wk = S.W; Whk = S.Wh; nWk = S.nW; S = S0_(cfg); S.W = Wk; S.Wh = Whk; S.nW = nWk; end   % 번호가 끊겨도 마지막 차로 폭은 기억 (11-26)
     dx = vEgo * dt * cos(dpsi / 2); dy = vEgo * dt * sin(dpsi / 2);
     pL = ln0_(); pR = ln0_(); pC = ln0_(); havePred = false;
     if S.v
@@ -134,29 +148,33 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
     gL = pL; gR = pR; if havePred && S.vL, gL = ln0_(); end, if havePred && S.vR, gR = ln0_(); end
     Wprev = S.W;   % 차로 폭 기억(11-26): 초기화돼도 3.5 m 로 돌아가지 않고 마지막 폭 유지 (S0_ 의 W 는 처음 시작할 때만 Wnom)
     FL = ln0_(); FR = ln0_(); state = 5; srcL = 0; srcR = 0; W = Wprev; lid = 0; rid = 0; conf = 0; coast = 0; hL = 0; hR = 0;
-    g0L = 0; g0R = 0; if S.v, g0L = S.gL; g0R = S.gR; end, gL0 = 0; gR0 = 0;           % a0 변화 제한으로 기존 선을 유지한 연속 프레임 수
+    g0L = 0; g0R = 0; if S.v, g0L = S.gL; g0R = S.gR; end, gL0 = g0L; gR0 = g0R;   % (12-06 v2 방안 4) a0 유지 횟수를 후보 없는 프레임에서 0 으로 되돌리지 않음
+    Wh = S.Wh; nW = S.nW; useW = nW >= cfg.WMinN;                                      % (12-06 v2 방안 5·6) 폭 기록
+    fL0 = S.v && S.fL; fR0 = S.v && S.fR;                                            % (12-06 수정 2) 직전 선이 가상선에서 이어진 것인가           % a0 변화 제한으로 기존 선을 유지한 연속 프레임 수
     nF = S.nF + 1; vOn = nF > cfg.GateWarm;                                          % 가상선 조건: 처음 GateWarm 프레임은 검사 안 함
-    [iL, iR] = pick_nearest_(Cl, nC, path, havePred, cfg);
+    [iL, iR] = pick_nearest_(Cl, nC, path, havePred, Wprev, useW, cfg);
     if iL > 0
         [FL, fl] = fuse_(Cl(iL), gL, cfg); [FR, fr] = fuse_(Cl(iR), gR, cfg); state = 1; srcL = 1 + fl; srcR = 1 + fr;
-        [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, cfg); [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, cfg);
-        [ok, X] = common_(FL, FR); if ok && (srcL == 1 || srcL == 2) && (srcR == 1 || srcR == 2), Wm = mean(ev_(FL, X) - ev_(FR, X)); if ~S.v, W = Wm; else, W = 0.8 * Wprev + 0.2 * Wm; end, end
+        [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, fL0, cfg); [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, fR0, cfg);
+        [ok, X] = common_(FL, FR); if ok && (srcL == 1 || srcL == 2) && (srcR == 1 || srcR == 2), Wm = mean(ev_(FL, X) - ev_(FR, X)); [W, Wh, nW] = wupd_(W, Wm, Wh, nW, Cl(iL), Cl(iR), S.v, Wprev, cfg); end
         lid = Cl(iL).id; rid = Cl(iR).id; conf = (Cl(iL).conf + Cl(iR).conf) / 2;
     else
-        [k, j, side] = pick_axis_(Cl, nC, cfg);
+        [k, j, side] = pick_axis_(Cl, nC, Wprev, useW, cfg);
         if j > 0
             if side > 0, iL = k; iR = j; else, iL = j; iR = k; end
             [FL, fl] = fuse_(Cl(iL), gL, cfg); [FR, fr] = fuse_(Cl(iR), gR, cfg); state = 1; srcL = 1 + fl; srcR = 1 + fr;
-        [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, cfg); [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, cfg);
+        [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, fL0, cfg); [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, fR0, cfg);
             [ok, X] = common_(FL, FR);
-            if ok && (srcL == 1 || srcL == 2) && (srcR == 1 || srcR == 2), Wm = mean(ev_(FL, X) - ev_(FR, X)); if Wm >= cfg.WidthMin && Wm <= cfg.WidthMax, if ~S.v, W = Wm; else, W = 0.8 * Wprev + 0.2 * Wm; end, end, end
+            if ok && (srcL == 1 || srcL == 2) && (srcR == 1 || srcR == 2), Wm = mean(ev_(FL, X) - ev_(FR, X)); if Wm >= cfg.WidthMin && Wm <= cfg.WidthMax, [W, Wh, nW] = wupd_(W, Wm, Wh, nW, Cl(iL), Cl(iR), S.v, Wprev, cfg); end, end
             lid = Cl(iL).id; rid = Cl(iR).id; conf = (Cl(iL).conf + Cl(iR).conf) / 2;
         elseif k > 0
             h0L = 0; h0R = 0; if S.v, h0L = S.hL; h0R = S.hR; end
             if side > 0
-                [FL, fl] = fuse_(Cl(k), gL, cfg); srcL = 1 + fl; [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, cfg); [FR, hR] = virt_(pR, h0R, -1, FL, Wprev, cfg); state = 2; srcR = 3; [FR, srcR] = vgate_(FR, srcR, S.mR, vOn, cfg); lid = Cl(k).id;
+                [FL, fl] = fuse_(Cl(k), gL, cfg); srcL = 1 + fl; [FL, srcL, gL0] = a0gate_(FL, srcL, pL, g0L, fL0, cfg); [FR, hR] = virt_(pR, h0R, -1, FL, Wprev, cfg); state = 2; srcR = 3; [FR, srcR] = vgate_(FR, srcR, S.mR, vOn && (S.kR < cfg.OldMax || (abs(FR.p(1)) < cfg.VMinOff && abs(S.mR.p(1)) >= cfg.VMinOff)), cfg); lid = Cl(k).id;
+                if pR.v && S.kR < cfg.HoldOwnN, FR = pR; srcR = 4; end   % (12-06 v2 방안 4) 오른쪽을 최근 HoldOwnN 프레임 안에 실측했으면 가상선 대신 자기 선 예측 유지
             else
-                [FR, fr] = fuse_(Cl(k), gR, cfg); srcR = 1 + fr; [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, cfg); [FL, hL] = virt_(pL, h0L, 1, FR, Wprev, cfg); state = 3; srcL = 3; [FL, srcL] = vgate_(FL, srcL, S.mL, vOn, cfg); rid = Cl(k).id;
+                [FR, fr] = fuse_(Cl(k), gR, cfg); srcR = 1 + fr; [FR, srcR, gR0] = a0gate_(FR, srcR, pR, g0R, fR0, cfg); [FL, hL] = virt_(pL, h0L, 1, FR, Wprev, cfg); state = 3; srcL = 3; [FL, srcL] = vgate_(FL, srcL, S.mL, vOn && (S.kL < cfg.OldMax || (abs(FL.p(1)) < cfg.VMinOff && abs(S.mL.p(1)) >= cfg.VMinOff)), cfg); rid = Cl(k).id;
+                if pL.v && S.kL < cfg.HoldOwnN, FL = pL; srcL = 4; end   % (12-06 v2 방안 4) 왼쪽도 같음
             end
             conf = Cl(k).conf;
         elseif havePred && S.coast < cfg.MaxCoast
@@ -166,13 +184,33 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
     end
     c0L = S.cL; c0R = S.cR;   % 출력이 없어 상태가 비워져도 범위 밖 연속 수는 이어감
     [FL, FR, srcL, srcR, cL1, cR1] = range_(FL, FR, srcL, srcR, pL, pR, c0L, c0R, Wprev, cfg);   % a0 범위 검사(11-25)
+    if srcL == 4 && (srcR == 1 || srcR == 2) && FL.v && FR.v, FL.p(2:4) = FR.p(2:4); end   % (12-06 v2 평행) 옛 선·유지 선을 써도 위치(a0)만 그 선, 기울기·곡률은 반대쪽 실측 선 → 평행
+    if srcR == 4 && (srcL == 1 || srcL == 2) && FL.v && FR.v, FR.p(2:4) = FL.p(2:4); end
+    if srcL == 3 && pL.v, FL.p(1) = pL.p(1) + min(max(FL.p(1) - pL.p(1), -cfg.VRate), cfg.VRate); end   % (12-06 v2 방안 4) 가상선 a0 는 직전 선에서 프레임당 VRate 까지만 움직임
+    if srcR == 3 && pR.v, FR.p(1) = pR.p(1) + min(max(FR.p(1) - pR.p(1), -cfg.VRate), cfg.VRate); end
+    mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
+    kL1 = min(S.kL + 1, 99); kR1 = min(S.kR + 1, 99); if mL1, kL1 = 0; end, if mR1, kR1 = 0; end   % (12-06 v2) 마지막 실측 뒤 프레임 수
+    bN1 = 0; if FL.v && ~mL1 && ~mR1, bN1 = S.bN + 1; end                                % (12-06 v2) 두 선 모두 실측 아님(예측·가상) 연속 프레임 수
+    if bN1 > cfg.BothMax, FL = ln0_(); FR = ln0_(); srcL = 0; srcR = 0; bN1 = 0; end    %   BothMax(5프레임 = 1 s) 넘으면 차선 없음
     nmL = S.mL; nmR = S.mR; if srcL == 1 || srcL == 2, nmL = FL; end, if srcR == 1 || srcR == 2, nmR = FR; end   % 마지막 실측 선 기억 (가상선·예측·유지 선은 제외, 차선이 끊겨도 남음)
-    if ~FL.v, S = S0_(cfg); S.W = W; S.mL = nmL; S.mR = nmR; S.nF = nF; S.cL = cL1; S.cR = cR1; else, S = struct('v', true, 'L', FL, 'R', FR, 'W', W, 'coast', coast, 'conf', conf, 'vL', srcL == 3, 'vR', srcR == 3, 'hL', hL, 'hR', hR, 'gL', gL0, 'gR', gR0, 'mL', nmL, 'mR', nmR, 'nF', nF, 'cL', cL1, 'cR', cR1); end
+    fL1 = srcL == 3 || (srcL == 4 && fL0); fR1 = srcR == 3 || (srcR == 4 && fR0);        % (12-06 수정 2) 가상선(3)이면 표시, 실측(1·2)이 들어오면 지움, 예측·유지(4)는 이어감
+    if ~FL.v, S = S0_(cfg); S.W = W; S.mL = nmL; S.mR = nmR; S.nF = nF; S.cL = cL1; S.cR = cR1; S.kL = kL1; S.kR = kR1; S.Wh = Wh; S.nW = nW; else, S = struct('v', true, 'L', FL, 'R', FR, 'W', W, 'coast', coast, 'conf', conf, 'vL', srcL == 3, 'vR', srcR == 3, 'hL', hL, 'hR', hR, 'gL', gL0, 'gR', gR0, 'mL', nmL, 'mR', nmR, 'nF', nF, 'cL', cL1, 'cR', cR1, 'fL', fL1, 'fR', fR1, 'kL', kL1, 'kR', kR1, 'Wh', Wh, 'nW', nW, 'bN', bN1); end
     res = struct('state', state, 'srcL', srcL, 'srcR', srcR, 'L', FL, 'R', FR, 'W', W, 'conf', conf, 'lid', lid, 'rid', rid);
 end
 
+% ================================================================ (12-06 v2 방안 5) 차로 폭: 양쪽 모두 믿을 만한 실측(신뢰도 ≥ WConf · 길이 ≥ WSpan)일 때만 기록, 최근 20개 중앙값
+function [W, Wh, nW] = wupd_(W, Wm, Wh, nW, CL, CR, Sv, Wprev, cfg)
+    good = CL.conf >= cfg.WConf && CR.conf >= cfg.WConf && (CL.xr(2) - CL.xr(1)) >= cfg.WSpan && (CR.xr(2) - CR.xr(1)) >= cfg.WSpan && Wm >= cfg.WidthMin && Wm <= cfg.WidthMax;
+    if good
+        if nW < 20, nW = nW + 1; Wh(nW) = Wm; else, Wh(1:19) = Wh(2:20); Wh(20) = Wm; end
+    end
+    if nW >= 3
+        t = sort(Wh(1:nW)); if mod(nW, 2) == 1, W = t((nW + 1) / 2); else, W = (t(nW / 2) + t(nW / 2 + 1)) / 2; end
+    elseif ~Sv, W = Wm; else, W = 0.8 * Wprev + 0.2 * Wm; end
+end
+
 % ================================================================ 선택
-function [k, j, side] = pick_axis_(C, n, cfg)      % 차량 축(Y=0) 기준: 가장 가까운 선 k, 반대쪽 가장 가까운 선 j
+function [k, j, side] = pick_axis_(C, n, Wref, useW, cfg)      % 차량 축(Y=0) 기준: 가장 가까운 선 k, 반대쪽 가장 가까운 선 j
     k = 0; j = 0; side = 0; if n == 0, return; end; rel = nan(1, 8);
     for i = 1:n, xq = min(max(cfg.AxisX, C(i).xr(1)), C(i).xr(2)); rel(i) = ev_(C(i), xq); end
     a = 0; best = inf;
@@ -182,13 +220,13 @@ function [k, j, side] = pick_axis_(C, n, cfg)      % 차량 축(Y=0) 기준: 가
     b = 0; bd = inf;
     for i = 1:n
         if sign(rel(i)) == -sa && abs(rel(i)) <= cfg.WidthMax
-            d = abs(rel(i) - rel(a)); if d >= 0.8 * cfg.WidthMin && d <= cfg.WidthMax && d < bd, bd = d; b = i; end
+            d = abs(rel(i) - rel(a)); if d >= 0.8 * cfg.WidthMin && d <= cfg.WidthMax && (~useW || abs(d - Wref) <= cfg.WTol) && d < bd, bd = d; b = i; end   % (12-06 v2 방안 6) 학습한 폭과 WTol 넘게 다른 짝은 안 씀
         end
     end
     if b == 0, k = a; side = sa; return; end
     side = 1; if sa > 0, k = a; j = b; else, k = b; j = a; end
 end
-function [iL, iR] = pick_nearest_(C, n, path, havePred, cfg)   % 진행 경로에서 가장 가까운 선을 기준선으로, 반대쪽에서 기준선에 가장 가까운 선을 짝으로
+function [iL, iR] = pick_nearest_(C, n, path, havePred, Wref, useW, cfg)   % 진행 경로에서 가장 가까운 선을 기준선으로, 반대쪽에서 기준선에 가장 가까운 선을 짝으로
     iL = 0; iR = 0; if n < 2, return; end; rel = nan(1, 8);
     for i = 1:n, X = linspace(C(i).xr(1), C(i).xr(2), 10); rel(i) = mean(ev_(C(i), X) - ev_(path, X)); end
     for i = 1:n, if havePred && ~(abs(rel(i)) <= cfg.WidthMax), rel(i) = NaN; end, end
@@ -198,7 +236,7 @@ function [iL, iR] = pick_nearest_(C, n, path, havePred, cfg)   % 진행 경로�
     b = 0; bd = inf;
     for i = 1:n
         if ~isnan(rel(i)) && sign(rel(i)) == -sign(rel(a))
-            d = abs(rel(i) - rel(a)); if d >= 0.8 * cfg.WidthMin && d <= cfg.WidthMax && d < bd, bd = d; b = i; end
+            d = abs(rel(i) - rel(a)); if d >= 0.8 * cfg.WidthMin && d <= cfg.WidthMax && (~useW || abs(d - Wref) <= cfg.WTol) && d < bd, bd = d; b = i; end   % (12-06 v2 방안 6) 학습한 폭과 WTol 넘게 다른 짝은 안 씀
         end
     end
     if b == 0, return; end
@@ -219,8 +257,9 @@ function [F, fused] = fuse_(M, P, cfg)                                          
     d = dev_(M, P); if isnan(d) || d > cfg.Gate, return; end
     a = min(0.95, max(0.3, cfg.Alpha * (0.5 + M.conf))); X = linspace(M.xr(1), M.xr(2), 30); F.p = fit_(X, a * ev_(M, X) + (1 - a) * ev_(P, X)); fused = 1;
 end
-function [F, src, n] = a0gate_(F, src, P, n0, cfg)                               % a0 변화 제한: |a0 새 − a0 기존| > A0Gate × |a0 기존| 이면 기존 선(ego 이동한 직전 선)을 그대로 씀 → src 4(예측)
+function [F, src, n] = a0gate_(F, src, P, n0, fake, cfg)                               % a0 변화 제한: |a0 새 − a0 기존| > A0Gate × |a0 기존| 이면 기존 선(ego 이동한 직전 선)을 그대로 씀 → src 4(예측)
     n = 0; if ~P.v || (cfg.A0Gate <= 0 && cfg.A1Gate <= 0 && cfg.A0Abs <= 0), return; end
+    if fake && F.conf >= cfg.StrongConf && (F.xr(2) - F.xr(1)) >= cfg.StrongSpan, return; end   % (12-06 수정 2) 기존 선이 가상선에서 이어진 것이면 강한 실측 후보는 제한 없이 받음
     jump = (cfg.A0Gate > 0 && abs(F.p(1) - P.p(1)) > cfg.A0Gate * abs(P.p(1))) || (cfg.A1Gate > 0 && abs(F.p(2) - P.p(2)) > cfg.A1Gate) || (cfg.A0Abs > 0 && abs(F.p(1) - P.p(1)) >= cfg.A0Abs);
     if jump && n0 < cfg.A0HoldMax, F = P; src = 4; n = n0 + 1; end
 end

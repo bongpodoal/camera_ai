@@ -4,8 +4,8 @@
 // government, commercial, or other organizational use.
 // File: any1.cpp
 //
-// MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-16 15:15:14
+// MATLAB Coder version            : 26.2
+// C/C++ source code generated on  : 06-Dec-2026 21:22:39
 //
 
 // Include Files
@@ -21,15 +21,13 @@ namespace coder {
 boolean_T any(const boolean_T x[4])
 {
   int k;
-  boolean_T exitg1;
   boolean_T y;
   y = false;
   k = 0;
-  exitg1 = false;
-  while (!exitg1 && (k < 4)) {
+  while (k < 4) {
     if (x[k]) {
       y = true;
-      exitg1 = true;
+      break;
     } else {
       k++;
     }
