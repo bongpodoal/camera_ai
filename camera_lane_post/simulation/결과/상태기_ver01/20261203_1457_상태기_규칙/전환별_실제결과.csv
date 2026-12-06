@@ -1,0 +1,6 @@
+﻿전환,내용,에서,으로,실제_횟수,직전_1s_경로틀림pct,직후_1s_경로틀림pct
+T1,60점 미만 2프레임 연속 → Bad,Good/Normal,Bad,63,1.0,5.1
+T2,Good 에서 85점 미만 → Normal,Good,Normal,120,0.8,2.7
+T3,Bad 에서 80점 이상 5프레임 연속 → Normal,Bad,Normal,18,3.4,0.0
+T4,Normal 에서 95점 이상 3프레임 연속 → Good,Normal,Good,73,0.0,0.0
+T5,Bad 에서 95점 이상 5프레임 연속 → Good (바로),Bad,Good,40,16.1,2.7

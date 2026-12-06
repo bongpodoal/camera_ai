@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lane_ego_nodes</name>
+  <version>0.1.0</version>
+  <description>lane_ego_node: GPS 헤딩(/navpvt 또는 /heading/gps_only_pose)·AURIX 속도(/aurix/feedback/speed_kph) → /ego/yaw(도, 왼쪽 +, 끊김 없이 이어지는 값)·/ego/speed(m/s) (2026-12-03)</description>
+  <maintainer email="todo@todo.todo">yeonwoo</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <!-- ublox_msgs(/navpvt)는 ~/halla_ws 에서 옴: 없으면 /navpvt 구독만 빠지고 노드는 돎 -->
+  <export><build_type>ament_cmake</build_type></export>
+</package>

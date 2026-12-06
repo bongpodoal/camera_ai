@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lane_post_nodes</name>
+  <version>0.1.0</version>
+  <description>나의 후처리 노드: lane_post_node (T7 /lane/state → 좌·우 차선 후처리 → 중앙선 → 진행 경로 /lane/post). MATLAB Coder 생성 C++ 포함</description>
+  <maintainer email="todo@todo.todo">yeonwoo</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>lane_msgs</depend>
+  <depend>lane_post_msgs</depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>lane_nodes</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -1,0 +1,6 @@
+만든 시각 20261203_2339
+입력 base_ver01/recs_C0튐거절_N3.pkl (기존 후처리, 실차 설정: 카메라 1.1 m · 피치 2.4° · 후보정 판정 + C0 튐 거절 3프레임)
+영상 = 표준 데이터 RGB 원본 2502~7007 (변형 시나리오 없음)
+점수 state_machine_ver02/score_ver02.py · 상태기 lane_state_machine_ver02_4.P4 = {'DN_RATE': 1, 'UP_RATE': 5, 'G_DN': 85, 'G_DN_N': 2, 'B_DN': 60, 'B_DN_N': 3, 'MIN_NORMAL': 3, 'B_UP': 75, 'B_UP_N': 5, 'G_UP': 95, 'G_UP_N': 5, 'MISS_N': 2, 'ONE_H_FLOOR': 60}
+score = 천천히 따라가는 신뢰도(상태기 입력) · score_raw = 조건 점수 그대로 · state_ver02 = 고치기 전 ver02 상태
+코드 state_machine_ver02/export_full_run_ver02_4.py

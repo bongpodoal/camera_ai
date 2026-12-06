@@ -1,0 +1,133 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /Satellite Imagery1
+        - /GRP All Roads + Live GPS1
+      Splitter Ratio: 0.52
+    Tree Height: 600
+  - Class: rviz_common/Views
+    Name: Views
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 28; 33; 42
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_satellite/AerialMap
+      Name: Satellite Imagery
+      Enabled: true
+      Value: true
+      Alpha: 0.90
+      Blocks: 8
+      Draw Behind: true
+      ENU Aligned Reference Frame: map
+      Object URI: https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+      Zoom: 18
+      Timeout: 0
+      TF tolerance: 0.1
+      Visualize in UTM Frame: false
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /jigu/satellite/anchor_fix
+      Use Local Map:
+        Value: false
+        Meter per Pixel (Zoom 0): 0
+        Origin CRS: ""
+        "Origin X ": 0
+        "Origin Y ": 0
+    - Class: rviz_default_plugins/Grid
+      Name: Meter Grid (toggle if desired)
+      Enabled: false
+      Cell Size: 10
+      Plane: XY
+    - Class: rviz_default_plugins/MarkerArray
+      Name: GRP All Roads + Live GPS
+      Enabled: true
+      Topic:
+        Depth: 10
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /jigu/rviz_markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Clicked Destination + Remaining Route
+      Enabled: true
+      Topic:
+        Depth: 10
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /jigu/destination/markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: WP Numbers 1-359 (hidden)
+      Enabled: false
+      Topic:
+        Depth: 10
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /jigu/waypoint_numbers
+      Value: false
+    - Class: rviz_default_plugins/Path
+      Name: Driven GPS Trail
+      Enabled: false
+      Topic:
+        Depth: 10
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /jigu/gps_path
+      Line Style: Lines
+      Line Width: 0.13
+      Color: 255; 145; 25
+      Value: false
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/PublishPoint
+      Single click: true
+      Topic:
+        Value: /clicked_point
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Route Overview
+      Angle: 0
+      Scale: 1.65
+      Target Frame: map
+      X: 61
+      Y: -168
+    Saved:
+      - Class: rviz_default_plugins/TopDownOrtho
+        Name: Route Overview
+        Angle: 0
+        Scale: 1.65
+        Target Frame: map
+        X: 61
+        Y: -168
+      - Class: rviz_default_plugins/TopDownOrtho
+        Name: Follow Live GPS
+        Angle: 0
+        Scale: 13
+        Target Frame: gps_follow
+        X: 0
+        Y: 0
+Window Geometry:
+  Width: 1550
+  Height: 900

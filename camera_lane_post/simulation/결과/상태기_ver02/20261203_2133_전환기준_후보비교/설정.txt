@@ -1,0 +1,4 @@
+만든 시각 20261203_2133
+점수 state_machine_ver02/score_ver02.py
+실차 입력 base_ver01/recs_C0튐거절_N3.pkl
+RGB 입력 scen/signals.pkl (예전 설정 1.2 m · 후보정 끔)

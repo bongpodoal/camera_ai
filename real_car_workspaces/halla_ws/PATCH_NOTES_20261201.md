@@ -1,0 +1,9 @@
+# 2026-12-01 GPS progress experimental patch
+
+Base: original uploaded 2026-11-29 shared package. All launch files and CAN wire protocol remain unchanged. Existing verification summary describes the original package, not this patch.
+
+- GPS progress uses bounded local segment projection (3 m corridor, 12 m forward arc, ambiguity rejection), independent of vehicle heading once RTK is ready. The initial nearest-WP snap is unchanged. Progress cannot move backwards. These are provisional parameters and require course-specific validation; the 3 m corridor is not a drivable-area guarantee.
+- `/current_waypoint_index1`: next tracking vertex (legacy topic); `/current_progress_waypoint_index1`: most recently passed reduced-route vertex, initialized conservatively from the initial snap. Course metadata uses the progress index. Destination gate still uses legacy target index, with its existing distance/overshoot guards.
+- If projection is unavailable, publish neutral trajectory. RTK gate and final-stop radius unchanged. Normal trajectory rejects backwards/sideways anchor and out-of-range C0-C3 before transmission. No forced heading, no automatic recovery trajectory or CAN authority change. Large heading errors may still prevent valid GPS commands; this is intentional fail-closed behavior. Existing low-speed tangent fallback is unchanged.
+- No modification of CSV or waypoint reduction, including existing final point retention behavior.
+- Unit tests: `PYTHONPATH=src/gps_waypoint_tracker_ros2 python3 -m unittest discover -s src/gps_waypoint_tracker_ros2/test -p test_route_progress.py -v` (6 passed). Python compileall passed. ROS2 and physical CAN not available in the validation environment. Full ROS tests and HIL not run. Do not use on ground vehicle before replay, integration and controlled validation; use existing non-active launch first. A route recovery planner with curvature, drivable-area, obstacle, authority handoff verification remains future work.

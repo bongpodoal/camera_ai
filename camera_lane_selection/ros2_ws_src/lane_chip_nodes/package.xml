@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lane_chip_nodes</name>
+  <version>0.1.0</version>
+  <description>카메라(OAK) 칩 추론 노드 lane_chip_node (저장 영상을 칩에 촬영하듯 넣어 /lane/prob 발행) + 실전 시험 기록 노드</description>
+  <maintainer email="todo@todo.todo">yeonwoo</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>lane_msgs</exec_depend>
+  <exec_depend>lane_post_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

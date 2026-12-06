@@ -1,0 +1,23 @@
+aurix_bridge:
+  ros__parameters:
+    # Safety defaults. Both values must be explicitly overridden for hardware TX.
+    dry_run: true
+    start_armed: false
+    can_interface: can0
+
+    poll_period_sec: 0.005
+    neutral_prime_cycles: 2
+
+    # Periods remain comfortably inside the AURIX receiver watchdogs.
+    mrm_period_sec: 0.020
+    mrm_stale_sec: 0.040
+    traffic_period_sec: 0.050
+    traffic_stale_sec: 0.100
+    camera_period_sec: 0.050
+    camera_stale_sec: 0.250
+    waypoint_period_sec: 0.050
+    waypoint_stale_sec: 0.250
+    parking_period_sec: 0.050
+    parking_stale_sec: 0.100
+    avoidance_period_sec: 0.050
+    avoidance_stale_sec: 0.100

@@ -1,0 +1,54 @@
+ublox_gps_node:
+  ros__parameters:
+    config_on_startup: true
+    debug: 1
+
+    save:
+      mask: 3103  # Save I/O, Message, INF Message, Nav, Receiver Manager,
+                  # Antenna, and Logging Configuration
+      device: 4   # Save to EEPROM
+
+    device: /dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_GNSS_receiver-if00
+    frame_id: gps
+
+    # Rover mode: accept RTCM3 corrections from the NTRIP bridge.
+    tmode3: 0
+    dynamic_model: portable
+    fix_mode: auto
+    enable_ppp: false
+    dr_limit: 0
+
+    rate: 20.0 # Measurement rate in Hz
+    nav_rate: 1 # Navigation rate (number of measurement cycles)
+
+    uart1:
+      baudrate: 115200
+      in: 32  # RTCM3 input; ntrip_rtcm_bridge is the sole UART1 owner
+      out: 0  # Write-only correction port; live GGA comes from USB via /nmea
+
+    # The ublox driver exclusively owns USB. Corrections use UART1, so enabling
+    # RTCM input on USB would only invite an unsafe second writer on this port.
+    usb:
+      in: 1    # UBX only
+      out: 3   # UBX (1) + NMEA (2)
+
+    gnss:
+      glonass: true
+      beidou: false
+      qzss: true
+
+    dgnss_mode: 3 # RTK fixed mode when valid RTCM corrections are available
+
+    # Enable specific publishers
+    publish:
+      all: true
+      nmea: true
+      nav:
+        pvt: true          # Publish NavPVT (contains fix status, accuracy)
+        sat: true          # Publish NavSAT (satellite tracking info)
+        posllh: true       # Publish NavPOSLLH (position data)
+        status: true       # Publish NavSTATUS
+      rxm:
+        rtcm: true         # Publish RTCM reception diagnostics
+      mon:
+        hw: true           # Publish MonHW (antenna status, jamming state)

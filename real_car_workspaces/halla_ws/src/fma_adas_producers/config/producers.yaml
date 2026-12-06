@@ -1,0 +1,74 @@
+camera_adapter:
+  ros__parameters:
+    profile: "camera"
+    input_topic: "/fma/source/camera"
+    output_topic: "/fma/adas/camera"
+    armed: false
+    publish_period_sec: 0.05
+    source_timeout_sec: 0.30
+    frame_id: "front_axle"
+
+waypoint_adapter:
+  ros__parameters:
+    profile: "waypoint"
+    input_topic: "/fma/source/waypoint"
+    output_topic: "/fma/adas/waypoint"
+    armed: false
+    publish_period_sec: 0.05
+    source_timeout_sec: 0.30
+    frame_id: "front_axle"
+
+parking_adapter:
+  ros__parameters:
+    profile: "parking"
+    input_topic: "/fma/source/parking"
+    output_topic: "/fma/adas/parking"
+    armed: false
+    publish_period_sec: 0.05
+    source_timeout_sec: 0.30
+    frame_id: "front_axle"
+
+avoidance_adapter:
+  ros__parameters:
+    profile: "avoidance"
+    input_topic: "/fma/source/avoidance"
+    output_topic: "/fma/adas/avoidance"
+    armed: false
+    publish_period_sec: 0.05
+    source_timeout_sec: 0.12
+    frame_id: "front_axle"
+
+mrm_lidar_aggregator:
+  ros__parameters:
+    armed: false
+    output_topic: "/fma/adas/mrm"
+    front_scan_topic: "/scan"
+    rear_scan_topic: "/scan_rear"
+    enable_front_lidar: true
+    enable_rear_lidar: true
+    require_front_lidar: true
+    require_rear_lidar: true
+    front_center_angle_deg: 0.0
+    rear_center_angle_deg: 0.0
+    half_cone_deg: 70.0
+    trigger_distance_m: 1.25
+    corridor_half_width_m: 0.40
+    min_valid_beam_fraction: 0.50
+    min_obstacle_beams: 2
+    scan_timeout_sec: 0.20
+    startup_grace_sec: 1.0
+    publish_period_sec: 0.02
+    trigger_confirm_count: 2
+    clear_confirm_count: 3
+    completed_heartbeat_count: 3
+
+traffic_constraint:
+  ros__parameters:
+    armed: false
+    signal_topic: "/fma/perception/traffic_signal"
+    output_topic: "/fma/adas/traffic"
+    publish_period_sec: 0.05
+    source_timeout_sec: 0.50
+    debounce_count: 3
+    completed_heartbeat_count: 3
+    lane_id: 0

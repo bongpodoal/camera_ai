@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.8)
+project(lane_ego_nodes)
+find_package(ament_cmake REQUIRED)
+# 2026-12-03 GPS 헤딩·AURIX 속도 → /ego/yaw·/ego/speed (lane_state_node 입력)
+install(PROGRAMS scripts/lane_ego_node.py DESTINATION lib/${PROJECT_NAME})
+install(FILES scripts/ego_core.py DESTINATION lib/${PROJECT_NAME})
+ament_package()

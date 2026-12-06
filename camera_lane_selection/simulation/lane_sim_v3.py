@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""차선 시뮬레이터 v3 — v2(실차 환경) + 실차 시점 화면: 차는 화면에 고정, 새 프레임 결과(/lane/post)가 올 때마다 차선 전체가 바뀐다.
+  화면의 L1·R1·중앙선 = 지금 차가 가진 최신 결과(찍힌 순간 차 기준 계수를 지금 차 기준으로 그대로 해석 — AURIX 와 같은 시점).
+  회색 = 참고용 도로(녹화 데이터를 이어 붙인 세계 차선을 지금 차 기준으로 옮긴 것). V 키 = 위에서 내려오는 도로 시점(v2)과 바꾸기.
+
+
+데이터: t7_post_all.csv (2502~7007, 5 fps) — 스테이트머신 L1(tl)·R1(tr)·src, 후처리 상태·점수·경로(path)·중앙선(center), 프레임별 처리 시간(ms_*)
+영상:   ~/Desktop/표준데이터_rgb_5fps.mp4 (영상 프레임 번호 = 데이터 frame)
+
+실차와 맞춘 것 (출처):
+  ① 카메라 5 fps. 프레임 k 는 시뮬레이터 차가 그 순간 있던 자리에서 찍힌다 → 녹화 데이터(녹화 차 기준)를 그 순간 차 자세로 옮겨 다시 맞춤(3차).
+  ② 지연: 프레임 k 의 결과는 찍힌 뒤 350 ms (2026-12-02 실측) 뒤에 /lane/post 로 나온다. --latency-ms 0 이면 데이터의 프레임별 처리 시간(ms_*, 중앙값 349 ms).
+  ③ lane_can_tx_node (20 Hz): status 가 Good·Normal 이고 center_score>0 → Request 2, 아니면 Request 0 (계수 0).
+     계수 = path → 없으면 center → 둘 다 없으면 0. coef_scale 곱한 뒤 AURIX 가드 한계 |C0|≤3 |C1|≤2 |C2|≤5 |C3|≤5 로 자름.
+     /lane/post 가 0.5 s(stale_timeout_s) 넘게 안 오면 Request 0.
+     status: Good = 좌우 후처리 상태 모두 H·L / Bad = 좌우 모두 X 가 3프레임 이상 연속 / 그 밖 Normal (post_status_code.m 규칙), center_score = min(scoreL, scoreR)
+  ④ AURIX 는 받은 C0~C3 를 '지금' 차 좌표로 쓴다 (지연 동안 차가 움직인 만큼 어긋남). --heading-comp 면 그 어긋남을 이상적으로 보정(실차는 GPS 헤딩, 약 1 s 늦음).
+  ⑤ 조향: Pure Pursuit δ = atan(2·L·y / (Ld² + y²)), y = C(Ld) — lane_live_viewer 의 '차와 같은 식'. 축거 0.44 m, ±27°.
+     ※ AURIX 펌웨어(VehicleManager.h)가 이 PC 에 없어 주시거리 Ld 는 live_params LOOKAHEAD(3.5 m) 를 기본으로 함 (--lookahead 로 바꿈).
+     ※ Request 0 일 때 AURIX 동작도 확인 못 함 → --inactive hold(직전 조향 유지, 기본) | straight(0°)
+  ⑥ 속도: MAX_SPEED 200 (2 km/h) ± 0.2 km/h, 조향 오차 ±1° — 1초마다 새 목표, 그 사이 직선으로 오감 (같은 시드 = 같은 오차). 차 운동은 자전거 모델 10 ms.
+세계 좌표 가정: 녹화 차는 설정 속도로 곧게 갔다고 놓는다 (녹화 당시 속도·헤딩 기록 없음).
+
+실행:  python3 lane_sim_v2.py          (H 도움말)
+       python3 lane_sim_v2.py --headless --start 3000 --end 3500
+"""
+import argparse, math, os, subprocess, sys, time, csv
+import numpy as np, pandas as pd, cv2
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DESK = os.path.expanduser('~/Desktop')
+DEF_DATA = DESK + '/ayolom_postprocess/8_T7후처리완료_MinRun1_20261126/결과/t7_post_all.csv'
+DEF_VIDEO = DESK + '/표준데이터_rgb_5fps.mp4'
+FDT = 0.2; TXDT = 0.05; PH = 5; PDT = TXDT / PH; KMH = 1 / 3.6; DMAX = 27.0; VLEN = 7.0
+GUARD = np.array([3.0, 2.0, 5.0, 5.0])
+SRC = {1: '측정', 2: '예측', 0: '그 외'}
+STAT = {0: 'X', 1: 'H', 2: 'L', 3: 'V_H', 4: 'V_L'}
+PST = {0: '없음', 1: '유효', 2: '유지', 3: '직진 보정', 4: 'H 확정'}
+STATUS = ('Good', 'Normal', 'Bad')
+CSRC = ('경로', '중앙선', '0')
+
+
+def poly(c, x): return c[0] + c[1] * x + c[2] * x * x + c[3] * x ** 3
+
+
+def refit(c, pose_from, pose_to, xs=np.linspace(0, VLEN, 36)):
+    """pose_from(s, y, psi) 기준 다항식 c 를 pose_to 기준으로 옮겨 3차로 다시 맞춤."""
+    s0, y0, p0 = pose_from; s1, y1, p1 = pose_to
+    ys = poly(c, xs); wx = s0 + np.cos(p0) * xs - np.sin(p0) * ys; wy = y0 + np.sin(p0) * xs + np.cos(p0) * ys
+    dx, dy = wx - s1, wy - y1; lx = np.cos(p1) * dx + np.sin(p1) * dy; ly = -np.sin(p1) * dx + np.cos(p1) * dy
+    return np.polyfit(lx, ly, 3)[::-1]
+
+
+class Data:
+    def __init__(s, path, f0, f1):
+        d = pd.read_csv(path)
+        d = d[(d.frame >= f0) & (d.frame <= f1)].sort_values('frame').reset_index(drop=True)
+        if len(d) == 0 or (np.diff(d.frame) != 1).any(): sys.exit(f'프레임이 비었거나 끊김: {path} {f0}~{f1}')
+        s.f0 = int(d.frame.iloc[0]); s.n = n = len(d)
+        g = lambda p: d[[p + str(i) for i in range(4)]].to_numpy(float)
+        s.tl, s.tr, s.path, s.center = g('tl'), g('tr'), g('path'), g('center')
+        s.srcL, s.srcR = d.srcL.to_numpy(int), d.srcR.to_numpy(int)
+        s.stL, s.stR, s.pst = d.statusL.to_numpy(int), d.statusR.to_numpy(int), d.pathState.to_numpy(int)
+        s.W = d.W.to_numpy(float); s.cscore = np.minimum(d.scoreL.to_numpy(float), d.scoreR.to_numpy(float))
+        s.status = np.zeros(n, int); run = 0                                   # 0 Good · 1 Normal · 2 Bad
+        for k in range(n):
+            run = run + 1 if (s.stL[k] == 0 and s.stR[k] == 0) else 0
+            s.status[k] = 0 if (s.stL[k] in (1, 2) and s.stR[k] in (1, 2)) else 2 if run >= 3 else 1
+        s.active = (s.status != 2) & np.isfinite(s.cscore) & (s.cscore > 0)
+        s.lat = d[['ms_model', 'ms_cand', 'ms_std', 'ms_post']].sum(1).to_numpy(float) / 1000.0
+
+
+class Sim:
+    def __init__(s, D, a):
+        s.D = D; s.vset = a.vset; s.ld = a.lookahead; s.wb = a.wheelbase; s.seed = a.seed; s.x0 = a.x0
+        s.spd_amp = a.speed_err; s.str_amp = a.steer_err; s.clen = a.car_len; s.cwid = a.car_wid
+        s.scale = a.coef_scale; s.hc = a.heading_comp; s.inactive = a.inactive; s.stale = a.stale
+        s.lat_fixed = a.latency_ms; s.run(0)
+
+    @property
+    def ds(s): return s.vset * KMH * FDT
+
+    def lane_at(s, sw, side):
+        j = int(math.floor((sw - s.x0) / s.ds))
+        if j < 0 or j >= s.D.n: return float('nan')
+        return poly((s.D.tl if side == 'L' else s.D.tr)[j], sw - j * s.ds)
+
+    def message(s, k, cap):
+        """프레임 k 의 /lane/post → lane_can_tx_node 가 보낼 계수 (시뮬레이터 차가 찍은 순간 자세 cap 기준)."""
+        D = s.D; vs = s.vset * KMH; rec = (k * FDT * vs, 0.0, 0.0)
+        if not D.active[k]: return False, np.zeros(4), 2, False
+        if np.isfinite(D.path[k]).all(): c, src = D.path[k], 0
+        elif np.isfinite(D.center[k]).all(): c, src = D.center[k], 1
+        else: return True, np.zeros(4), 2, False
+        c = refit(c, rec, cap) * s.scale
+        cl = np.clip(c, -GUARD, GUARD); return True, cl, src, bool(np.any(cl != c))
+
+    def run(s, start):
+        D = s.D; s.start = start; L = s.wb; vs = s.vset * KMH
+        rng = np.random.default_rng(s.seed); nsec = int(D.n * FDT) + 3
+        ns, ne = rng.uniform(-1, 1, nsec), rng.uniform(-1, 1, nsec)
+        at = lambda arr, t: arr[int(t)] * (1 - (t - int(t))) + arr[int(t) + 1] * (t - int(t))
+        lat = np.full(D.n, s.lat_fixed / 1000.0) if s.lat_fixed is not None and s.lat_fixed > 0 else D.lat
+        t_arr = np.arange(D.n) * FDT + lat
+        for k in range(1, D.n): t_arr[k] = max(t_arr[k], t_arr[k - 1])           # 파이프라인은 순서대로 나옴
+        t0 = start * FDT; N = int(round((D.n - start) * FDT / TXDT))
+        A = {q: np.full(N, np.nan) for q in ('s', 'y', 'psi', 'v', 'err', 'dcmd', 'dapp', 'age', 'tx', 'ty', 'offL', 'offR')}
+        A['c'] = np.zeros((N, 4)); A['req'] = np.zeros(N, int); A['ku'] = np.full(N, -1); A['csrc'] = np.full(N, 2); A['clip'] = np.zeros(N, bool)
+        A['dep'] = np.zeros(N, bool)
+        cap = {}; last = None; nk = start; s.seen = {}; x, y, psi, dprev = start * FDT * vs, 0.0, 0.0, 0.0
+        for i in range(N):
+            t = t0 + i * TXDT
+            if i % 4 == 0 and start + i // 4 < D.n: cap[start + i // 4] = (x, y, psi)          # 카메라가 찍는 순간 자세
+            while nk < D.n and t_arr[nk] <= t + 1e-9 and nk in cap:                                # 처리 끝난 프레임 도착
+                act, c, src, clip = s.message(nk, cap[nk]); last = dict(k=nk, t=t_arr[nk], act=act, c=c, src=src, clip=clip)
+                rec = (nk * FDT * vs, 0.0, 0.0)
+                s.seen[nk] = tuple(refit(D.tl[nk] if side == 'L' else D.tr[nk], rec, cap[nk]) if np.isfinite(D.tl[nk] if side == 'L' else D.tr[nk]).all() else None for side in 'LR')
+                nk += 1
+            fresh = last is not None and t - last['t'] <= s.stale
+            if fresh and last['act']:
+                c = last['c']
+                if s.hc: c = refit(c, cap[last['k']], (x, y, psi))
+                yy = poly(c, s.ld); dcmd = max(-DMAX, min(DMAX, math.degrees(math.atan(2 * L * yy / (s.ld ** 2 + yy ** 2)))))
+                A['req'][i] = 2; A['c'][i] = c; A['csrc'][i] = last['src']; A['clip'][i] = last['clip']
+                A['tx'][i] = x + math.cos(psi) * s.ld - math.sin(psi) * yy; A['ty'][i] = y + math.sin(psi) * s.ld + math.cos(psi) * yy
+            else:
+                dcmd = dprev if s.inactive == 'hold' else 0.0
+            if last is not None: A['ku'][i] = last['k']; A['age'][i] = t - last['k'] * FDT
+            v = (s.vset + s.spd_amp * at(ns, t)) * KMH; e = s.str_amp * at(ne, t); dapp = dcmd + e; dprev = dcmd
+            ext = s.cwid / 2 * abs(math.cos(psi)) + s.clen / 2 * abs(math.sin(psi))
+            yl, yr = s.lane_at(x, 'L'), s.lane_at(x, 'R')
+            A['offL'][i], A['offR'][i] = yl - (y + ext), (y - ext) - yr
+            A['dep'][i] = (np.isfinite(yl) and yl - (y + ext) < 0) or (np.isfinite(yr) and (y - ext) - yr < 0)
+            for q, vv in (('s', x), ('y', y), ('psi', psi), ('v', v / KMH), ('err', e), ('dcmd', dcmd), ('dapp', dapp)): A[q][i] = vv
+            for _ in range(PH):
+                x += v * math.cos(psi) * PDT; y += v * math.sin(psi) * PDT; psi += v / L * math.tan(math.radians(dapp)) * PDT
+        s.A = A; s.N = N; s.t0 = t0
+        d = A['dep']; s.dep_events = int(np.sum(d[1:] & ~d[:-1]) + (d[0] if N else 0))
+
+    def idx(s, t):
+        j = int(round((t - s.t0) / TXDT)); return j if 0 <= j < s.N else None
+
+    def export(s, path):
+        A, D = s.A, s.D
+        with open(path, 'w', newline='') as fh:
+            w = csv.writer(fh)
+            w.writerow(['t_s', 'camera_frame', 'used_frame', 'age_ms', 'request', 'coef_src', 'guard_clip', 'c0', 'c1', 'c2', 'c3',
+                        's_m', 'y_m', 'psi_deg', 'v_kmh', 'steer_err_deg', 'delta_cmd_deg', 'delta_applied_deg', 'margin_L_m', 'margin_R_m', 'departure',
+                        'srcL', 'srcR', 'statusL', 'statusR', 'status', 'pathState'])
+            for i in range(s.N):
+                t = s.t0 + i * TXDT; k = min(int(t / FDT + 1e-9), D.n - 1); ku = A['ku'][i]
+                w.writerow([f'{t:.2f}', D.f0 + k, D.f0 + ku if ku >= 0 else '', f'{A["age"][i] * 1000:.0f}' if ku >= 0 else '', A['req'][i], CSRC[A['csrc'][i]],
+                            int(A['clip'][i])] + [f'{v:.5f}' for v in A['c'][i]] + [f'{A["s"][i]:.4f}', f'{A["y"][i]:.4f}', f'{math.degrees(A["psi"][i]):.3f}'] +
+                           [f'{A[q][i]:.3f}' for q in ('v', 'err', 'dcmd', 'dapp', 'offL', 'offR')] + [int(A['dep'][i]), D.srcL[k], D.srcR[k],
+                            STAT[D.stL[k]], STAT[D.stR[k]], STATUS[D.status[k]], D.pst[k]])
+
+
+def summary(sim):
+    A, D = sim.A, sim.D
+    d = A['dep']; ev = np.flatnonzero(d & ~np.r_[False, d[:-1]]); age = A['age'][A['req'] == 2] * 1000
+    fr = lambda i: D.f0 + min(int((sim.t0 + i * TXDT) / FDT + 1e-9), D.n - 1)
+    out = [f'구간 {D.f0 + sim.start}~{D.f0 + D.n - 1} · 지연 {"%g ms" % sim.lat_fixed if sim.lat_fixed and sim.lat_fixed > 0 else "데이터 프레임별"} · 시드 {sim.seed} · {sim.vset} km/h · 주시 {sim.ld} m · 배율 {sim.scale} · 헤딩 보정 {"켬" if sim.hc else "끔"} · Request 0 때 {sim.inactive}',
+           f'  0x320 Request 2 {100 * np.mean(A["req"] == 2):.1f}% · 가드에 잘림 {int(A["clip"].sum())}회 · 중앙선으로 보냄 {100 * np.mean((A["req"] == 2) & (A["csrc"] == 1)):.1f}%',
+           f'  AURIX 가 쓰는 계수의 나이(찍힌 뒤 경과) 중앙값 {np.median(age):.0f} ms (최대 {age.max():.0f})' if len(age) else '  활성 없음',
+           f'  |y| 최대 {np.nanmax(np.abs(A["y"])):.2f} m · 조향 명령 최대 {np.nanmax(np.abs(A["dcmd"])):.1f}°',
+           f'  차선 이탈 {len(ev)}회 (이탈 시간 {d.sum() * TXDT:.1f} s) · 차 자리에 차선 데이터 없음(판정 불가) {np.isnan(A["offL"]).sum() * TXDT:.1f} s, 그 안 |y| 최대 {np.nanmax(np.abs(np.where(np.isnan(A["offL"]), A["y"], 0))):.2f} m']
+    for e in ev[:30]: out.append(f'    프레임 {fr(e)}  y {A["y"][e]:+.2f} m  여유 L {A["offL"][e]:+.2f} R {A["offR"][e]:+.2f}  Request {A["req"][e]}')
+    return '\n'.join(out)
+
+
+def gui(sim, video_path, a):
+    import pygame
+    pygame.init(); pygame.key.set_repeat(250, 40)
+    RW, RH, PW, TH = 560, 820, 700, 70
+    W, H = RW + PW, RH + TH
+    scr = pygame.display.set_mode((W, H)); pygame.display.set_caption('차선 시뮬레이터 v3 — 실차 시점')
+    try: fp = subprocess.run(['fc-match', '-f', '%{file}', 'Noto Sans CJK KR:style=Regular'], capture_output=True, text=True).stdout.strip()
+    except Exception: fp = None
+    F = lambda sz: pygame.font.Font(fp if fp and os.path.exists(fp) else None, sz)
+    f12, f14, f16, f20 = F(12), F(14), F(16), F(20)
+    D = sim.D; cap = cv2.VideoCapture(video_path); vlast = [-9, None]
+    BG, ROAD = (22, 24, 30), (44, 48, 58)
+    COL = {'L': (70, 140, 255), 'R': (255, 150, 40)}
+    view = ['car']; S = [80.0]; t_abs = [(max(a.goto, D.f0) - D.f0) * FDT]; playing = [False]; rate = [1.0]; typing = [None]; show_help = [False]; drag = [False]; msg = [('', 0)]
+    TL = pygame.Rect(10, RH + 30, W - 20, 28)
+
+    def mix(c, k, bg=ROAD): return tuple(int(bg[i] + (c[i] - bg[i]) * k) for i in range(3))
+
+    strip = pygame.Surface((TL.w, TL.h))
+    for px in range(TL.w):
+        k = min(D.n - 1, int(px / TL.w * D.n)); m = int(D.srcL[k] == 1) + int(D.srcR[k] == 1)
+        strip.fill(((190, 70, 60), (200, 170, 50), (60, 170, 90))[m], (px, 0, 1, 16))
+        strip.fill((60, 170, 90) if D.active[k] else (110, 40, 40), (px, 19, 1, 9))
+
+    def dep_marks():
+        d = sim.A['dep']; return sorted({TL.x + int((sim.t0 + j * TXDT) / FDT / D.n * TL.w) for j in np.flatnonzero(d & ~np.r_[False, d[:-1]])})
+    marks = [dep_marks()]
+
+    def rerun(start, note):
+        t0 = time.time(); sim.run(start); marks[0] = dep_marks(); msg[0] = (f'{note} ({time.time() - t0:.1f} s 계산, 이탈 {sim.dep_events}회)', time.time())
+
+    def video_frame(k):
+        f = D.f0 + k
+        if f != vlast[0]:
+            if f != vlast[0] + 1: cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+            ok, im = cap.read(); vlast[0] = f
+            vlast[1] = pygame.image.frombuffer(cv2.cvtColor(im, cv2.COLOR_BGR2RGB).tobytes(), (im.shape[1], im.shape[0]), 'RGB') if ok else None
+        return vlast[1]
+
+    def txt(s_, pos, f=f14, c=(225, 225, 225)): scr.blit(f.render(s_, True, c), pos)
+
+    def draw_road(t):
+        sc = S[0]; vs = sim.vset * KMH; s_rec = t * vs; ds = sim.ds; k = min(int(t / FDT + 1e-9), D.n - 1)
+        base = RH - 2.2 * sc
+        P = lambda sw, yw: (RW / 2 - yw * sc, base - (sw - s_rec) * sc)
+        pygame.draw.rect(scr, BG, (0, 0, RW, RH))
+        s_lo, s_hi = s_rec - 2.6, s_rec + base / sc + 0.2
+        for m in range(int(math.floor(s_lo - s_rec)), int(s_hi - s_rec) + 1):
+            yy = base - m * sc; pygame.draw.line(scr, (34, 37, 45), (0, yy), (RW, yy)); txt(f'{m:+d} m', (4, yy - 14), f12, (90, 95, 110))
+        j0, j1 = max(0, int((s_lo - sim.x0) / ds)), min(D.n - 1, int((s_hi - sim.x0) / ds) + 1)
+        pts = {'L': {}, 'R': {}, 'C': {}}
+        for j in range(j0, j1 + 1):                                                   # 도로 바닥 (프레임별 띠)
+            sa = j * ds + sim.x0; sb = sa + ds
+            yl = (poly(D.tl[j], sim.x0), poly(D.tl[j], sim.x0 + ds)); yr = (poly(D.tr[j], sim.x0), poly(D.tr[j], sim.x0 + ds))
+            pts['L'][j], pts['R'][j], pts['C'][j] = (sa, yl[0]), (sa, yr[0]), (sa, (yl[0] + yr[0]) / 2)
+            if np.isfinite(yl).all() and np.isfinite(yr).all():
+                pygame.draw.polygon(scr, ROAD if j <= k else (34, 37, 45), [P(sa, yl[0]), P(sb, yl[1]), P(sb, yr[1]), P(sa, yr[0])])
+        for j in range(j0, j1):                                                       # 도로 중앙선 (L1·R1 가운데, 흰 점선, 프레임끼리 이음)
+            p, q = pts['C'].get(j), pts['C'].get(j + 1)
+            if p is None or q is None or not (np.isfinite(p[1]) and np.isfinite(q[1])) or int(p[0] / 0.4) % 2: continue
+            pygame.draw.line(scr, (200, 200, 200) if j <= k else (90, 90, 95), P(*p), P(*q), 2)
+        for side, src in (('L', D.srcL), ('R', D.srcR)):                              # 차선 = 프레임끼리 이은 선 (튀는 곳은 꺾임)
+            for j in range(j0, j1):
+                p, q = pts[side].get(j), pts[side].get(j + 1)
+                if p is None or q is None or not (np.isfinite(p[1]) and np.isfinite(q[1])): continue
+                c = COL[side] if src[j] == 1 else mix(COL[side], 0.5) if src[j] == 2 else (140, 140, 140)
+                if j > k: c = mix(c, 0.45, BG)
+                pygame.draw.line(scr, c, P(*p), P(*q), 5 if src[j] == 1 else 3 if src[j] == 2 else 2)
+        cy = P(s_rec + sim.x0, 0)[1]
+        for xx in range(0, RW, 14): pygame.draw.line(scr, (120, 200, 255), (xx, cy), (xx + 7, cy))
+        txt(f'카메라 {sim.x0:g} m (위 = 아직 안 찍힌 프레임)', (RW - 230, cy - 18), f12, (120, 200, 255))
+        gh = [P(s_rec + dx, dy) for dx, dy in ((sim.clen / 2, sim.cwid / 2), (sim.clen / 2, -sim.cwid / 2), (-sim.clen / 2, -sim.cwid / 2), (-sim.clen / 2, sim.cwid / 2))]
+        pygame.draw.polygon(scr, (120, 120, 130), gh, 1)
+        j = sim.idx(t)
+        if j is None: txt('이 시각에는 시뮬레이터 차가 없음 → R (이 프레임부터 시작)', (20, 20), f16, (255, 200, 80)); return
+        A = sim.A; x, y, psi = A['s'][j], A['y'][j], A['psi'][j]; cs, sn = math.cos(psi), math.sin(psi)
+        if A['req'][j] == 2:                                                          # AURIX 가 지금 따라가는 C0~C3 (지금 차 좌표로 해석)
+            c = A['c'][j]; wp = [P(x + cs * X - sn * poly(c, X), y + sn * X + cs * poly(c, X)) for X in np.linspace(0, VLEN, 50)]
+            pygame.draw.lines(scr, (80, 230, 120), False, wp, 3)
+            pygame.draw.line(scr, (255, 255, 120), P(x, y), P(A['tx'][j], A['ty'][j]), 1); pygame.draw.circle(scr, (255, 255, 120), P(A['tx'][j], A['ty'][j]), 6, 2)
+        L2, W2 = sim.clen / 2, sim.cwid / 2
+        cn = [P(x + cs * a_ * L2 - sn * b_ * W2, y + sn * a_ * L2 + cs * b_ * W2) for a_, b_ in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+        pygame.draw.polygon(scr, (235, 70, 70) if A['dep'][j] else (235, 235, 235), cn); pygame.draw.line(scr, (40, 40, 40), cn[0], cn[1], 3)
+
+    def draw_car_view(t):
+        sc = S[0]; pygame.draw.rect(scr, BG, (0, 0, RW, RH)); base = RH - 1.4 * sc; cx0 = RW / 2
+        P = lambda X, Y: (cx0 - Y * sc, base - X * sc)
+        for m in range(-1, int(base / sc) + 1):
+            yy = base - m * sc; pygame.draw.line(scr, (34, 37, 45), (0, yy), (RW, yy)); txt(f'{m:+d} m', (4, yy - 14), f12, (90, 95, 110))
+        j = sim.idx(t)
+        if j is None: txt('이 시각에는 시뮬레이터 차가 없음 → R (이 프레임부터 시작)', (20, 20), f16, (255, 200, 80)); return
+        A = sim.A; x, y, psi = A['s'][j], A['y'][j], A['psi'][j]; cs, sn = math.cos(psi), math.sin(psi); ds = sim.ds
+        def to_car(sw, yw):
+            dx, dy = sw - x, yw - y; return cs * dx + sn * dy, -sn * dx + cs * dy
+        j0, j1 = max(0, int((x - 2 - sim.x0) / ds)), min(D.n - 1, int((x + base / sc - sim.x0) / ds) + 1)
+        for arr in (D.tl, D.tr):                                                      # 참고용 도로 (회색)
+            pts = [P(*to_car(jj * ds + sim.x0, poly(arr[jj], sim.x0))) for jj in range(j0, j1 + 1) if np.isfinite(arr[jj]).all()]
+            if len(pts) > 1: pygame.draw.lines(scr, (75, 78, 88), False, pts, 7)
+        ku = A['ku'][j]; seen = sim.seen.get(ku) if ku >= 0 else None
+        Xs = np.linspace(0, VLEN, 57); near = Xs < 3.0
+        if seen:
+            cL, cR = seen
+            if cL is not None and cR is not None:                                     # 차로 바닥 + 중앙선
+                poly_pts = [P(X, poly(cL, X)) for X in Xs] + [P(X, poly(cR, X)) for X in Xs[::-1]]
+                pygame.draw.polygon(scr, ROAD, poly_pts)
+                cC = (cL + cR) / 2
+                for i in range(0, len(Xs) - 1, 2): pygame.draw.line(scr, (200, 200, 200), P(Xs[i], poly(cC, Xs[i])), P(Xs[i + 1], poly(cC, Xs[i + 1])), 2)
+            for side, cc, src in (('L', cL, D.srcL[ku]), ('R', cR, D.srcR[ku])):
+                if cc is None: continue
+                col = COL[side] if src == 1 else mix(COL[side], 0.5) if src == 2 else (140, 140, 140); wdt = 5 if src == 1 else 3 if src == 2 else 2
+                pts = [P(X, poly(cc, X)) for X in Xs]
+                pygame.draw.lines(scr, mix(col, 0.5, BG), False, pts[:int(near.sum()) + 1], max(1, wdt - 2))   # 0~3 m: 카메라 밖(연장)
+                pygame.draw.lines(scr, col, False, pts[int(near.sum()):], wdt)
+        if A['req'][j] == 2:
+            c = A['c'][j]; pygame.draw.lines(scr, (80, 230, 120), False, [P(X, poly(c, X)) for X in Xs], 3)
+            yy = poly(c, sim.ld); pygame.draw.line(scr, (255, 255, 120), P(0, 0), P(sim.ld, yy), 1); pygame.draw.circle(scr, (255, 255, 120), P(sim.ld, yy), 6, 2)
+        else: txt('Request 0 (비활성)', (cx0 - 60, 40), f16, (255, 120, 120))
+        L2, W2 = sim.clen / 2, sim.cwid / 2
+        pygame.draw.rect(scr, (235, 70, 70) if A['dep'][j] else (235, 235, 235), (cx0 - W2 * sc, base - L2 * sc, 2 * W2 * sc, 2 * L2 * sc))
+        pygame.draw.line(scr, (40, 40, 40), (cx0 - W2 * sc, base - L2 * sc), (cx0 + W2 * sc, base - L2 * sc), 3)
+        if ku >= 0: txt(f'차가 가진 결과: 프레임 {D.f0 + ku} (찍힌 지 {A["age"][j] * 1000:.0f} ms) — 다음 결과가 오면 통째로 바뀜', (10, 8), f14, (200, 200, 210))
+        txt('색 선 = 지금 차가 가진 L1·R1 (연한 앞부분 0~3 m = 카메라 밖 연장) · 회색 굵은 선 = 참고용 도로', (10, 28), f12, (140, 140, 150))
+
+    def plot(rect, key, lim, label, unit, t):
+        pygame.draw.rect(scr, (30, 33, 40), rect); x0, y0, w, h = rect
+        pygame.draw.line(scr, (70, 70, 80), (x0, y0 + h / 2), (x0 + w, y0 + h / 2)); pygame.draw.line(scr, (200, 200, 200), (x0 + w / 2, y0), (x0 + w / 2, y0 + h))
+        span = 20.0; txt(f'{label} (±{lim:g} {unit}, ±{span / 2:g} s)', (x0 + 4, y0 + 2), f12, (160, 160, 170))
+        j0 = sim.idx(max(sim.t0, t - span / 2))
+        if j0 is None: return
+        j1 = min(sim.N - 1, int(round((t + span / 2 - sim.t0) / TXDT))); seq = sim.A[key]; req = sim.A['req']
+        for jj in range(j0, j1):
+            if req[jj] != 2: pygame.draw.line(scr, (80, 35, 35), (x0 + w / 2 + (sim.t0 + jj * TXDT - t) / span * w, y0 + h - 4), (x0 + w / 2 + (sim.t0 + jj * TXDT - t) / span * w, y0 + h), 2)
+        pts = [(x0 + w / 2 + (sim.t0 + jj * TXDT - t) / span * w, y0 + h / 2 - max(-1, min(1, seq[jj] / lim)) * h / 2) for jj in range(j0, j1 + 1) if np.isfinite(seq[jj])]
+        if len(pts) > 1: pygame.draw.lines(scr, (120, 220, 255), False, pts, 1)
+
+    def draw_panel(t):
+        X0 = RW + 10; pygame.draw.rect(scr, BG, (RW, 0, PW, RH))
+        k = min(int(t / FDT + 1e-9), D.n - 1); jv = sim.idx(t)
+        kv = sim.A['ku'][jv] if (view[0] == 'car' and jv is not None and sim.A['ku'][jv] >= 0) else k
+        im = video_frame(kv)
+        if im: scr.blit(im, (X0, 8)); txt(f'영상 프레임 {D.f0 + kv}' + (' (차가 가진 결과의 장면)' if view[0] == 'car' else ''), (X0 + 6, 12), f14, (255, 255, 120))
+        y = 398
+        txt(f'카메라 프레임 {D.f0 + k}  ({D.f0}~{D.f0 + D.n - 1})   t {t:6.1f} s   {"재생" if playing[0] else "멈춤"} x{rate[0]:g}', (X0, y), f20); y += 29
+        for side, src, st, tl in (('L1', D.srcL[k], D.stL[k], D.tl[k]), ('R1', D.srcR[k], D.stR[k], D.tr[k])):
+            c0 = f'C0 {tl[0]:+.2f} C1 {tl[1]:+.3f} C2 {tl[2]:+.4f}' if np.isfinite(tl).all() else '없음'
+            txt(f'{side}  스테이트머신 {SRC.get(src, src)} · 후처리 {STAT[st]} · {c0}', (X0, y), f14, COL[side[0]]); y += 20
+        txt(f'후처리  status {STATUS[D.status[k]]} · center_score {D.cscore[k]:g} · 경로 {PST.get(D.pst[k], D.pst[k])} · W {D.W[k]:.2f} m', (X0, y)); y += 24
+        j = sim.idx(t)
+        if j is not None:
+            A = sim.A; ku = A['ku'][j]
+            if A['req'][j] == 2:
+                c = A['c'][j]
+                txt(f'0x320  Request 2 · 프레임 {D.f0 + ku} 결과 (찍힌 지 {A["age"][j] * 1000:.0f} ms) · {CSRC[A["csrc"][j]]}' + (' · 가드에 잘림' if A['clip'][j] else ''), (X0, y), f14, (120, 230, 140)); y += 20
+                txt(f'       C0 {c[0]:+.3f}  C1 {c[1]:+.4f}  C2 {c[2]:+.5f}  C3 {c[3]:+.6f}', (X0, y), f14, (120, 230, 140)); y += 22
+            else:
+                txt(f'0x320  Request 0 (비활성) · ' + ('새 결과 없음' if ku < 0 or A['age'][j] > sim.stale + 0.4 else f'프레임 {D.f0 + ku} status {STATUS[D.status[ku]]}') +
+                    f' → AURIX {"직전 조향 유지" if sim.inactive == "hold" else "조향 0°"} (가정)', (X0, y), f14, (255, 120, 120)); y += 42
+            txt(f'차  속도 {A["v"][j]:.2f} km/h (설정 {sim.vset:g} ± {sim.spd_amp:g}) · 녹화 차보다 {A["s"][j] - t * sim.vset * KMH:+.2f} m', (X0, y)); y += 20
+            txt(f'    조향 명령 {A["dcmd"][j]:+.2f}° + 오차 {A["err"][j]:+.2f}° = {A["dapp"][j]:+.2f}°', (X0, y)); y += 20
+            txt(f'    횡 위치 {A["y"][j]:+.2f} m · 헤딩 {math.degrees(A["psi"][j]):+.1f}° · ' + (f'여유 L {A["offL"][j]:+.2f} m  R {A["offR"][j]:+.2f} m' if np.isfinite(A['offL'][j]) else '차 자리에 차선 데이터 없음'),
+                (X0, y), f14, (255, 110, 110) if A['dep'][j] else (225, 225, 225)); y += 22
+        txt(f'실행: 시작 {D.f0 + sim.start} · 지연 {sim.lat_fixed:g} ms · 시드 {sim.seed} · 주시 {sim.ld:g} m · 배율 {sim.scale:g} · 헤딩 보정 {"켬" if sim.hc else "끔"} · 이탈 {sim.dep_events}회',
+            (X0, y), f14, (160, 200, 160)); y += 24
+        plot((X0, y, PW - 20, 78), 'y', 1.0, '횡 위치 y', 'm', t); y += 82
+        plot((X0, y, PW - 20, 78), 'dapp', 10.0, '적용 조향 (아래 빨강 = Request 0)', '°', t); y += 84
+        if typing[0] is not None: txt(f'이동할 프레임: {typing[0]}_  (Enter)', (X0, y), f16, (255, 220, 120))
+        elif msg[0][0] and time.time() - msg[0][1] < 4: txt(msg[0][0], (X0, y), f14, (255, 220, 120))
+
+    def draw_timeline(t):
+        pygame.draw.rect(scr, BG, (0, RH, W, TH)); scr.blit(strip, TL.topleft)
+        txt('위 띠: 스테이트머신 src (초록 양쪽 측정 · 노랑 한쪽 · 빨강 없음) · 아래 띠: Request (초록 2 · 진빨강 0) · 빨간 눈금 이탈 · 하늘색 실행 시작 · H 도움말', (10, RH + 8), f12, (150, 150, 160))
+        for xx in marks[0]: pygame.draw.line(scr, (255, 60, 60), (xx, TL.y - 7), (xx, TL.y))
+        sx = TL.x + int(sim.start / D.n * TL.w); pygame.draw.line(scr, (80, 200, 255), (sx, TL.y - 7), (sx, TL.bottom + 4), 2)
+        cx = TL.x + int(t / FDT / D.n * TL.w); pygame.draw.rect(scr, (255, 255, 255), (cx - 1, TL.y - 3, 3, TL.h + 6))
+
+    HELP = ['Space 재생/멈춤 · ←/→ 1프레임 · Shift+←/→ 10 · PgUp/PgDn 100 · Home/End · +/- 배속',
+            '타임라인 클릭·끌기 = 이동 · G 숫자 Enter = 프레임 이동',
+            'R 지금 프레임부터 차를 녹화 차 자리에 놓고 다시 · 0 처음부터 다시 · N 새 시드(오차)',
+            '[ ] 설정 속도 ∓0.1 km/h · ; \' 주시거리 ∓0.5 m · , . 계수 배율 ∓0.1 · C 헤딩 보정 · I Request 0 때 동작',
+            'V 시점 바꾸기 (실차 시점 ↔ 위에서 내려오는 도로) · Z/X 확대/축소 · E 이번 실행 CSV 저장 (out/) · H 닫기 · Q/Esc 끝',
+            '',
+            '차선: 굵은 선 = 스테이트머신 측정 · 가는 연한 선 = 예측 · 회색 = 그 외(가상) · 흐린 것 = 아직 안 찍힌 프레임',
+            '흰 점선 = 도로 중앙선 (L1·R1 가운데) · 초록 선 = AURIX 가 지금 따라가는 0x320 C0~C3 (지금 차 기준) · 노란 원 = 주시점',
+            '흰 직사각형 = 시뮬레이터 차 (이탈하면 빨강) · 회색 테두리 = 녹화 차 자리']
+
+    clock = pygame.time.Clock(); tmax = (D.n - 1) * FDT + FDT - TXDT
+    while True:
+        dtw = clock.tick(60) / 1000.0
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT: return
+            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and TL.inflate(0, 16).collidepoint(ev.pos): drag[0] = True
+            if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1: drag[0] = False
+            if ev.type != pygame.KEYDOWN: continue
+            kk, mod = ev.key, ev.mod
+            if typing[0] is not None:
+                if kk == pygame.K_RETURN:
+                    try: t_abs[0] = (min(max(int(typing[0]), D.f0), D.f0 + D.n - 1) - D.f0) * FDT
+                    except ValueError: pass
+                    typing[0] = None
+                elif kk == pygame.K_ESCAPE: typing[0] = None
+                elif kk == pygame.K_BACKSPACE: typing[0] = typing[0][:-1]
+                elif ev.unicode.isdigit(): typing[0] += ev.unicode
+                continue
+            st = 10 if mod & pygame.KMOD_SHIFT else 1; cur = min(int(t_abs[0] / FDT + 1e-9), D.n - 1)
+            if kk in (pygame.K_q, pygame.K_ESCAPE): return
+            elif kk == pygame.K_SPACE: playing[0] = not playing[0]
+            elif kk == pygame.K_RIGHT: t_abs[0] = (int(t_abs[0] / FDT + 1e-9) + st) * FDT
+            elif kk == pygame.K_LEFT: t_abs[0] = (math.ceil(t_abs[0] / FDT - 1e-9) - st) * FDT
+            elif kk == pygame.K_PAGEUP: t_abs[0] += 100 * FDT
+            elif kk == pygame.K_PAGEDOWN: t_abs[0] -= 100 * FDT
+            elif kk == pygame.K_HOME: t_abs[0] = 0
+            elif kk == pygame.K_END: t_abs[0] = tmax
+            elif kk in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS): rate[0] = min(32, rate[0] * 2)
+            elif kk in (pygame.K_MINUS, pygame.K_KP_MINUS): rate[0] = max(0.125, rate[0] / 2)
+            elif kk == pygame.K_g: typing[0] = ''; playing[0] = False
+            elif kk == pygame.K_h: show_help[0] = not show_help[0]
+            elif kk == pygame.K_r: rerun(cur, f'프레임 {D.f0 + cur} 부터 다시 시작')
+            elif kk == pygame.K_0: rerun(0, '처음부터 다시')
+            elif kk == pygame.K_n: sim.seed += 1; rerun(sim.start, f'시드 {sim.seed}')
+            elif kk == pygame.K_LEFTBRACKET: sim.vset = round(max(0.3, sim.vset - 0.1), 2); rerun(sim.start, f'설정 속도 {sim.vset} km/h')
+            elif kk == pygame.K_RIGHTBRACKET: sim.vset = round(sim.vset + 0.1, 2); rerun(sim.start, f'설정 속도 {sim.vset} km/h')
+            elif kk == pygame.K_SEMICOLON: sim.ld = max(0.5, sim.ld - 0.5); rerun(sim.start, f'주시거리 {sim.ld} m')
+            elif kk == pygame.K_QUOTE: sim.ld += 0.5; rerun(sim.start, f'주시거리 {sim.ld} m')
+            elif kk == pygame.K_COMMA: sim.scale = round(max(0.1, sim.scale - 0.1), 2); rerun(sim.start, f'계수 배율 {sim.scale}')
+            elif kk == pygame.K_PERIOD: sim.scale = round(sim.scale + 0.1, 2); rerun(sim.start, f'계수 배율 {sim.scale}')
+            elif kk == pygame.K_c: sim.hc = not sim.hc; rerun(sim.start, f'헤딩 보정 {"켬" if sim.hc else "끔"}')
+            elif kk == pygame.K_i: sim.inactive = 'straight' if sim.inactive == 'hold' else 'hold'; rerun(sim.start, f'Request 0 때 {sim.inactive}')
+            elif kk == pygame.K_v: view[0] = 'road' if view[0] == 'car' else 'car'; msg[0] = ('시점: ' + ('실차 시점 (차 고정, 프레임마다 갱신)' if view[0] == 'car' else '도로 시점 (위에서 내려옴)'), time.time())
+            elif kk == pygame.K_z: S[0] = min(300, S[0] * 1.25)
+            elif kk == pygame.K_x: S[0] = max(15, S[0] / 1.25)
+            elif kk == pygame.K_e:
+                os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
+                p = os.path.join(HERE, 'out', f'v3_{D.f0 + sim.start}_seed{sim.seed}_{time.strftime("%Y%m%d_%H%M%S")}.csv'); sim.export(p); msg[0] = (f'저장: {p}', time.time())
+        if drag[0]: t_abs[0] = int((pygame.mouse.get_pos()[0] - TL.x) / TL.w * D.n) * FDT
+        if playing[0]: t_abs[0] += dtw * rate[0]
+        t_abs[0] = min(max(t_abs[0], 0.0), tmax)
+        if t_abs[0] >= tmax: playing[0] = False
+        t = round(t_abs[0] / TXDT) * TXDT
+        (draw_car_view if view[0] == 'car' else draw_road)(t); draw_panel(t); draw_timeline(t)
+        if show_help[0]:
+            box = pygame.Rect(30, 120, W - 60, 30 + 24 * len(HELP)); pygame.draw.rect(scr, (15, 15, 20), box); pygame.draw.rect(scr, (120, 120, 140), box, 1)
+            for i, l in enumerate(HELP): txt(l, (box.x + 16, box.y + 14 + 24 * i), f16)
+        pygame.display.flip()
+        if a.screenshot: pygame.image.save(scr, a.screenshot); return
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--data', default=DEF_DATA); ap.add_argument('--video', default=DEF_VIDEO)
+    ap.add_argument('--start', type=int, default=2500); ap.add_argument('--end', type=int, default=7000)
+    ap.add_argument('--goto', type=int, default=0, help='처음 보여 줄 프레임')
+    ap.add_argument('--vset', type=float, default=2.0, help='설정 속도 km/h (MAX_SPEED 200 = 2 km/h)')
+    ap.add_argument('--speed-err', type=float, default=0.2); ap.add_argument('--steer-err', type=float, default=1.0)
+    ap.add_argument('--lookahead', type=float, default=3.5, help='AURIX 주시거리 m (펌웨어 값 미확인 → live_params LOOKAHEAD)')
+    ap.add_argument('--wheelbase', type=float, default=0.44)
+    ap.add_argument('--coef-scale', type=float, default=1.0, help='COEF_SCALE')
+    ap.add_argument('--heading-comp', action='store_true', help='지연 동안 움직인 만큼 계수 보정 (이상적)')
+    ap.add_argument('--inactive', choices=('hold', 'straight'), default='hold', help='Request 0 일 때 AURIX 동작 가정')
+    ap.add_argument('--stale', type=float, default=0.5, help='stale_timeout_s')
+    ap.add_argument('--latency-ms', type=float, default=350.0, help='카메라 → /lane/post 지연 ms (2026-12-02 실측 350 ms). 0 이하 = 데이터의 프레임별 처리 시간')
+    ap.add_argument('--x0', type=float, default=3.5); ap.add_argument('--car-len', type=float, default=0.7); ap.add_argument('--car-wid', type=float, default=0.5)
+    ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--headless', action='store_true'); ap.add_argument('--screenshot', default='')
+    a = ap.parse_args()
+    D = Data(a.data, a.start, a.end); sim = Sim(D, a)
+    if a.headless:
+        print(summary(sim)); os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
+        p = os.path.join(HERE, 'out', f'v3_{D.f0}-{D.f0 + D.n - 1}_seed{a.seed}.csv'); sim.export(p); print('CSV:', p); return
+    gui(sim, a.video, a)
+
+
+if __name__ == '__main__':
+    main()

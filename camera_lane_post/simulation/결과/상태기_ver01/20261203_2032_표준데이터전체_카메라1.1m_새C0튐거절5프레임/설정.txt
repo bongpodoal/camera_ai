@@ -1,0 +1,4 @@
+만든 시각 20261203_2032
+입력 base_ver01/recs_C0튐거절_N5.pkl
+설정 카메라 1.1 m · 새 C0 튐 거절 5프레임
+코드 state_machine/draw_full_run.py

@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<head>    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    
+        <script>
+            L_NO_TOUCH = false;
+            L_DISABLE_3D = false;
+        </script>
+    
+    <style>html, body {width: 100%;height: 100%;margin: 0;padding: 0;}</style>
+    <style>#map {position:absolute;top:0;bottom:0;right:0;left:0;}</style>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.6.0/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-1.12.4.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.2.0/js/bootstrap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.6.0/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.2.0/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.2.0/css/bootstrap-theme.min.css"/>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.6.3/css/font-awesome.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_6aef4b7420aa430c99253ef349c3df8c {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+            </style>
+        
+</head>
+<body>    
+    
+<div style="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;background:white;padding:8px 14px;border:1px solid #777;border-radius:5px;font:14px sans-serif;box-shadow:0 1px 4px #777;">
+<b>competition_waypoints_20260826.csv</b> — 39 waypoints / segment 0
+</div>
+    
+            <div class="folium-map" id="map_6aef4b7420aa430c99253ef349c3df8c" ></div>
+        
+</body>
+<script>    
+    
+            var map_6aef4b7420aa430c99253ef349c3df8c = L.map(
+                "map_6aef4b7420aa430c99253ef349c3df8c",
+                {
+                    center: [37.303838452820514, 127.90715642307693],
+                    crs: L.CRS.EPSG3857,
+                    zoom: 19,
+                    zoomControl: true,
+                    preferCanvas: false,
+                }
+            );
+            L.control.scale().addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+
+            
+
+        
+    
+            var tile_layer_ece6bac96e5f4b55b7d5229767518807 = L.tileLayer(
+                "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {"attribution": "Data by \u0026copy; \u003ca href=\"http://openstreetmap.org\"\u003eOpenStreetMap\u003c/a\u003e, under \u003ca href=\"http://www.openstreetmap.org/copyright\"\u003eODbL\u003c/a\u003e.", "detectRetina": false, "maxNativeZoom": 18, "maxZoom": 18, "minZoom": 0, "noWrap": false, "opacity": 1, "subdomains": "abc", "tms": false}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+            var poly_line_4d4fc6167f044855ac95a822a21eb9ad = L.polyline(
+                [[37.30417917, 127.9075712], [37.30417793, 127.9075696], [37.30416088, 127.9075451], [37.30414284, 127.9075215], [37.30412402, 127.9074985], [37.3041053, 127.9074755], [37.30408617, 127.9074524], [37.3040676, 127.9074291], [37.30404927, 127.9074053], [37.30403009, 127.9073828], [37.30401075, 127.9073602], [37.30399153, 127.9073375], [37.30397245, 127.907315], [37.30395337, 127.9072924], [37.3039342, 127.90727], [37.30391502, 127.9072474], [37.30389677, 127.9072239], [37.30387774, 127.9072012], [37.30385848, 127.9071788], [37.30383883, 127.9071568], [37.30382005, 127.9071342], [37.3038011, 127.9071114], [37.30378208, 127.9070882], [37.30376331, 127.907065], [37.30374421, 127.9070424], [37.30372512, 127.9070194], [37.30370584, 127.906997], [37.30368639, 127.9069746], [37.30366699, 127.9069525], [37.30364764, 127.90693], [37.30362875, 127.9069069], [37.30360954, 127.9068844], [37.30358998, 127.9068623], [37.30357084, 127.9068397], [37.30355163, 127.906817], [37.30353273, 127.9067939], [37.30351459, 127.9067706], [37.30349734, 127.9067472], [37.30348912, 127.9067296]],
+                {"bubblingMouseEvents": true, "color": "#0068d9", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "#0068d9", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.9, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+            poly_line_4d4fc6167f044855ac95a822a21eb9ad.bindTooltip(
+                `<div>
+                     GPS waypoint route
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_7318482044d04f03b42cf6e09c0cf0be = L.circleMarker(
+                [37.30417917, 127.9075712],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#10a344", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 7, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_58ab527eaa0049a5b9b93e30d4d6655c = L.popup({"maxWidth": "100%"});
+
+        
+            var html_2a191dcd25c14cd8bd1db1d3b4ff83d4 = $(`<div id="html_2a191dcd25c14cd8bd1db1d3b4ff83d4" style="width: 100.0%; height: 100.0%;">Waypoint 1<br>lat=37.30417917<br>lon=127.90757120</div>`)[0];
+            popup_58ab527eaa0049a5b9b93e30d4d6655c.setContent(html_2a191dcd25c14cd8bd1db1d3b4ff83d4);
+        
+
+        circle_marker_7318482044d04f03b42cf6e09c0cf0be.bindPopup(popup_58ab527eaa0049a5b9b93e30d4d6655c)
+        ;
+
+        
+    
+    
+            circle_marker_7318482044d04f03b42cf6e09c0cf0be.bindTooltip(
+                `<div>
+                     WP 1: 37.30417917, 127.90757120
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_6384792df5b14d7fa08065f69f8556a2 = L.circleMarker(
+                [37.30417793, 127.9075696],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_06dbdf011e2447b0b4d45425c380d128 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_4a6a486c14b542f385266bab1be4758a = $(`<div id="html_4a6a486c14b542f385266bab1be4758a" style="width: 100.0%; height: 100.0%;">Waypoint 2<br>lat=37.30417793<br>lon=127.90756960</div>`)[0];
+            popup_06dbdf011e2447b0b4d45425c380d128.setContent(html_4a6a486c14b542f385266bab1be4758a);
+        
+
+        circle_marker_6384792df5b14d7fa08065f69f8556a2.bindPopup(popup_06dbdf011e2447b0b4d45425c380d128)
+        ;
+
+        
+    
+    
+            circle_marker_6384792df5b14d7fa08065f69f8556a2.bindTooltip(
+                `<div>
+                     WP 2: 37.30417793, 127.90756960
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_ee9ad54e48eb482fadac30a39c2cfe55 = L.circleMarker(
+                [37.30416088, 127.9075451],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_fde81e04954f4c23ac0830b8c9475d45 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_efcffd3f502d4ea7986fac64d8c693e4 = $(`<div id="html_efcffd3f502d4ea7986fac64d8c693e4" style="width: 100.0%; height: 100.0%;">Waypoint 3<br>lat=37.30416088<br>lon=127.90754510</div>`)[0];
+            popup_fde81e04954f4c23ac0830b8c9475d45.setContent(html_efcffd3f502d4ea7986fac64d8c693e4);
+        
+
+        circle_marker_ee9ad54e48eb482fadac30a39c2cfe55.bindPopup(popup_fde81e04954f4c23ac0830b8c9475d45)
+        ;
+
+        
+    
+    
+            circle_marker_ee9ad54e48eb482fadac30a39c2cfe55.bindTooltip(
+                `<div>
+                     WP 3: 37.30416088, 127.90754510
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_09d289e1f51d4d65bcf50f1522f17a23 = L.circleMarker(
+                [37.30414284, 127.9075215],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_d2c56d90b65e4f2aaeb0c375350174a8 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_111bab5fa22b4893b21ab5c997b6acc3 = $(`<div id="html_111bab5fa22b4893b21ab5c997b6acc3" style="width: 100.0%; height: 100.0%;">Waypoint 4<br>lat=37.30414284<br>lon=127.90752150</div>`)[0];
+            popup_d2c56d90b65e4f2aaeb0c375350174a8.setContent(html_111bab5fa22b4893b21ab5c997b6acc3);
+        
+
+        circle_marker_09d289e1f51d4d65bcf50f1522f17a23.bindPopup(popup_d2c56d90b65e4f2aaeb0c375350174a8)
+        ;
+
+        
+    
+    
+            circle_marker_09d289e1f51d4d65bcf50f1522f17a23.bindTooltip(
+                `<div>
+                     WP 4: 37.30414284, 127.90752150
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_113130bc1d5d46d2bcdf98848678639d = L.circleMarker(
+                [37.30412402, 127.9074985],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_13b5a8cceb704283b954fbf3d40fd4d8 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_ca7d1160c0604c438719aaab75ce3d36 = $(`<div id="html_ca7d1160c0604c438719aaab75ce3d36" style="width: 100.0%; height: 100.0%;">Waypoint 5<br>lat=37.30412402<br>lon=127.90749850</div>`)[0];
+            popup_13b5a8cceb704283b954fbf3d40fd4d8.setContent(html_ca7d1160c0604c438719aaab75ce3d36);
+        
+
+        circle_marker_113130bc1d5d46d2bcdf98848678639d.bindPopup(popup_13b5a8cceb704283b954fbf3d40fd4d8)
+        ;
+
+        
+    
+    
+            circle_marker_113130bc1d5d46d2bcdf98848678639d.bindTooltip(
+                `<div>
+                     WP 5: 37.30412402, 127.90749850
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_03d659cbc8fc4c57900cc825115a2dd4 = L.circleMarker(
+                [37.3041053, 127.9074755],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_adba34fc6cde4642986b5ad48562b0e4 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_700a422e4a344b1e8912a290989691e5 = $(`<div id="html_700a422e4a344b1e8912a290989691e5" style="width: 100.0%; height: 100.0%;">Waypoint 6<br>lat=37.30410530<br>lon=127.90747550</div>`)[0];
+            popup_adba34fc6cde4642986b5ad48562b0e4.setContent(html_700a422e4a344b1e8912a290989691e5);
+        
+
+        circle_marker_03d659cbc8fc4c57900cc825115a2dd4.bindPopup(popup_adba34fc6cde4642986b5ad48562b0e4)
+        ;
+
+        
+    
+    
+            circle_marker_03d659cbc8fc4c57900cc825115a2dd4.bindTooltip(
+                `<div>
+                     WP 6: 37.30410530, 127.90747550
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_95588ae05332479291d9f8e275a052ff = L.circleMarker(
+                [37.30408617, 127.9074524],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_576e1c2b3cf04729995ff35e28902a54 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_9f5c4a7896b549deb2333197c313b7ec = $(`<div id="html_9f5c4a7896b549deb2333197c313b7ec" style="width: 100.0%; height: 100.0%;">Waypoint 7<br>lat=37.30408617<br>lon=127.90745240</div>`)[0];
+            popup_576e1c2b3cf04729995ff35e28902a54.setContent(html_9f5c4a7896b549deb2333197c313b7ec);
+        
+
+        circle_marker_95588ae05332479291d9f8e275a052ff.bindPopup(popup_576e1c2b3cf04729995ff35e28902a54)
+        ;
+
+        
+    
+    
+            circle_marker_95588ae05332479291d9f8e275a052ff.bindTooltip(
+                `<div>
+                     WP 7: 37.30408617, 127.90745240
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_36f0480dcaba4beaa63163e448b78e63 = L.circleMarker(
+                [37.3040676, 127.9074291],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_6e8c6511b93f4566878f980b02b96456 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_e1a7eaceb73a40dba6eaf2fff21835df = $(`<div id="html_e1a7eaceb73a40dba6eaf2fff21835df" style="width: 100.0%; height: 100.0%;">Waypoint 8<br>lat=37.30406760<br>lon=127.90742910</div>`)[0];
+            popup_6e8c6511b93f4566878f980b02b96456.setContent(html_e1a7eaceb73a40dba6eaf2fff21835df);
+        
+
+        circle_marker_36f0480dcaba4beaa63163e448b78e63.bindPopup(popup_6e8c6511b93f4566878f980b02b96456)
+        ;
+
+        
+    
+    
+            circle_marker_36f0480dcaba4beaa63163e448b78e63.bindTooltip(
+                `<div>
+                     WP 8: 37.30406760, 127.90742910
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_91850f44ff6b4389ac0c4ab4545b92e7 = L.circleMarker(
+                [37.30404927, 127.9074053],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_aa7faca3f9be4aa9bd7c2b71214ac8a1 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_f50e7ac49f8a4ee1b45f4bd616b46d07 = $(`<div id="html_f50e7ac49f8a4ee1b45f4bd616b46d07" style="width: 100.0%; height: 100.0%;">Waypoint 9<br>lat=37.30404927<br>lon=127.90740530</div>`)[0];
+            popup_aa7faca3f9be4aa9bd7c2b71214ac8a1.setContent(html_f50e7ac49f8a4ee1b45f4bd616b46d07);
+        
+
+        circle_marker_91850f44ff6b4389ac0c4ab4545b92e7.bindPopup(popup_aa7faca3f9be4aa9bd7c2b71214ac8a1)
+        ;
+
+        
+    
+    
+            circle_marker_91850f44ff6b4389ac0c4ab4545b92e7.bindTooltip(
+                `<div>
+                     WP 9: 37.30404927, 127.90740530
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_eb9edeb951a4452cb70bafc78ea31f8a = L.circleMarker(
+                [37.30403009, 127.9073828],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_f1e44102be8a44dab7a30dadcce46ac1 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_1e305b6e49b04ec998fb0bf4181c919c = $(`<div id="html_1e305b6e49b04ec998fb0bf4181c919c" style="width: 100.0%; height: 100.0%;">Waypoint 10<br>lat=37.30403009<br>lon=127.90738280</div>`)[0];
+            popup_f1e44102be8a44dab7a30dadcce46ac1.setContent(html_1e305b6e49b04ec998fb0bf4181c919c);
+        
+
+        circle_marker_eb9edeb951a4452cb70bafc78ea31f8a.bindPopup(popup_f1e44102be8a44dab7a30dadcce46ac1)
+        ;
+
+        
+    
+    
+            circle_marker_eb9edeb951a4452cb70bafc78ea31f8a.bindTooltip(
+                `<div>
+                     WP 10: 37.30403009, 127.90738280
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_cfe4447b4a4f477a81b060ecd2f4980c = L.circleMarker(
+                [37.30401075, 127.9073602],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_af5a21c7fefa44cc9879b3c88df21d6e = L.popup({"maxWidth": "100%"});
+
+        
+            var html_3cb40b2cc2b641c192e43a295aab3ad7 = $(`<div id="html_3cb40b2cc2b641c192e43a295aab3ad7" style="width: 100.0%; height: 100.0%;">Waypoint 11<br>lat=37.30401075<br>lon=127.90736020</div>`)[0];
+            popup_af5a21c7fefa44cc9879b3c88df21d6e.setContent(html_3cb40b2cc2b641c192e43a295aab3ad7);
+        
+
+        circle_marker_cfe4447b4a4f477a81b060ecd2f4980c.bindPopup(popup_af5a21c7fefa44cc9879b3c88df21d6e)
+        ;
+
+        
+    
+    
+            circle_marker_cfe4447b4a4f477a81b060ecd2f4980c.bindTooltip(
+                `<div>
+                     WP 11: 37.30401075, 127.90736020
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_d1565103b58044629b181e36fb26e8ab = L.circleMarker(
+                [37.30399153, 127.9073375],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_7f64177dd1934318a1ae5dd0947671a6 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_c1e5aa1d579c4fd59acc1b6f2c168b51 = $(`<div id="html_c1e5aa1d579c4fd59acc1b6f2c168b51" style="width: 100.0%; height: 100.0%;">Waypoint 12<br>lat=37.30399153<br>lon=127.90733750</div>`)[0];
+            popup_7f64177dd1934318a1ae5dd0947671a6.setContent(html_c1e5aa1d579c4fd59acc1b6f2c168b51);
+        
+
+        circle_marker_d1565103b58044629b181e36fb26e8ab.bindPopup(popup_7f64177dd1934318a1ae5dd0947671a6)
+        ;
+
+        
+    
+    
+            circle_marker_d1565103b58044629b181e36fb26e8ab.bindTooltip(
+                `<div>
+                     WP 12: 37.30399153, 127.90733750
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_a6f84ef8ec1f44be913afd233609687c = L.circleMarker(
+                [37.30397245, 127.907315],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_4d1187c7a001418c970ee560cf7e838f = L.popup({"maxWidth": "100%"});
+
+        
+            var html_f4816b2a84e147e8b5911b41d46f40e0 = $(`<div id="html_f4816b2a84e147e8b5911b41d46f40e0" style="width: 100.0%; height: 100.0%;">Waypoint 13<br>lat=37.30397245<br>lon=127.90731500</div>`)[0];
+            popup_4d1187c7a001418c970ee560cf7e838f.setContent(html_f4816b2a84e147e8b5911b41d46f40e0);
+        
+
+        circle_marker_a6f84ef8ec1f44be913afd233609687c.bindPopup(popup_4d1187c7a001418c970ee560cf7e838f)
+        ;
+
+        
+    
+    
+            circle_marker_a6f84ef8ec1f44be913afd233609687c.bindTooltip(
+                `<div>
+                     WP 13: 37.30397245, 127.90731500
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_2120c4d92b124202b2f26c8c957dd3ea = L.circleMarker(
+                [37.30395337, 127.9072924],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_a1fc4580a476452fadaa2b2f74ac1ccb = L.popup({"maxWidth": "100%"});
+
+        
+            var html_5f9ca8938d164d27ac4ace20bcff3ce3 = $(`<div id="html_5f9ca8938d164d27ac4ace20bcff3ce3" style="width: 100.0%; height: 100.0%;">Waypoint 14<br>lat=37.30395337<br>lon=127.90729240</div>`)[0];
+            popup_a1fc4580a476452fadaa2b2f74ac1ccb.setContent(html_5f9ca8938d164d27ac4ace20bcff3ce3);
+        
+
+        circle_marker_2120c4d92b124202b2f26c8c957dd3ea.bindPopup(popup_a1fc4580a476452fadaa2b2f74ac1ccb)
+        ;
+
+        
+    
+    
+            circle_marker_2120c4d92b124202b2f26c8c957dd3ea.bindTooltip(
+                `<div>
+                     WP 14: 37.30395337, 127.90729240
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_ec47a400e0d145d4a7f95c0e638d0dfc = L.circleMarker(
+                [37.3039342, 127.90727],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_0c795a9128614f718ca10ecabacfe9e3 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_c8c2ffe21a954db194ea41f0b7e51938 = $(`<div id="html_c8c2ffe21a954db194ea41f0b7e51938" style="width: 100.0%; height: 100.0%;">Waypoint 15<br>lat=37.30393420<br>lon=127.90727000</div>`)[0];
+            popup_0c795a9128614f718ca10ecabacfe9e3.setContent(html_c8c2ffe21a954db194ea41f0b7e51938);
+        
+
+        circle_marker_ec47a400e0d145d4a7f95c0e638d0dfc.bindPopup(popup_0c795a9128614f718ca10ecabacfe9e3)
+        ;
+
+        
+    
+    
+            circle_marker_ec47a400e0d145d4a7f95c0e638d0dfc.bindTooltip(
+                `<div>
+                     WP 15: 37.30393420, 127.90727000
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_ae2bde1e29a049fe9a821ed987a9eb9c = L.circleMarker(
+                [37.30391502, 127.9072474],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_2a976cd2b4fa4ebca95ede1463923cc8 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_dbee21b40a1a43fcbbbb6d3edaa29e67 = $(`<div id="html_dbee21b40a1a43fcbbbb6d3edaa29e67" style="width: 100.0%; height: 100.0%;">Waypoint 16<br>lat=37.30391502<br>lon=127.90724740</div>`)[0];
+            popup_2a976cd2b4fa4ebca95ede1463923cc8.setContent(html_dbee21b40a1a43fcbbbb6d3edaa29e67);
+        
+
+        circle_marker_ae2bde1e29a049fe9a821ed987a9eb9c.bindPopup(popup_2a976cd2b4fa4ebca95ede1463923cc8)
+        ;
+
+        
+    
+    
+            circle_marker_ae2bde1e29a049fe9a821ed987a9eb9c.bindTooltip(
+                `<div>
+                     WP 16: 37.30391502, 127.90724740
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_3c65f4a414bd45cba19cc2efef8b03e9 = L.circleMarker(
+                [37.30389677, 127.9072239],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_ba35146cb8f4447bbe26444369261765 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_459e0ac76f634941a5c4f32e62a3acf5 = $(`<div id="html_459e0ac76f634941a5c4f32e62a3acf5" style="width: 100.0%; height: 100.0%;">Waypoint 17<br>lat=37.30389677<br>lon=127.90722390</div>`)[0];
+            popup_ba35146cb8f4447bbe26444369261765.setContent(html_459e0ac76f634941a5c4f32e62a3acf5);
+        
+
+        circle_marker_3c65f4a414bd45cba19cc2efef8b03e9.bindPopup(popup_ba35146cb8f4447bbe26444369261765)
+        ;
+
+        
+    
+    
+            circle_marker_3c65f4a414bd45cba19cc2efef8b03e9.bindTooltip(
+                `<div>
+                     WP 17: 37.30389677, 127.90722390
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_3dd731e929fd475abccde19fd6b0b381 = L.circleMarker(
+                [37.30387774, 127.9072012],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_8b9f6822754c486783df4e0da77d75ea = L.popup({"maxWidth": "100%"});
+
+        
+            var html_816c076812924cdfa75ee55a8c667bc0 = $(`<div id="html_816c076812924cdfa75ee55a8c667bc0" style="width: 100.0%; height: 100.0%;">Waypoint 18<br>lat=37.30387774<br>lon=127.90720120</div>`)[0];
+            popup_8b9f6822754c486783df4e0da77d75ea.setContent(html_816c076812924cdfa75ee55a8c667bc0);
+        
+
+        circle_marker_3dd731e929fd475abccde19fd6b0b381.bindPopup(popup_8b9f6822754c486783df4e0da77d75ea)
+        ;
+
+        
+    
+    
+            circle_marker_3dd731e929fd475abccde19fd6b0b381.bindTooltip(
+                `<div>
+                     WP 18: 37.30387774, 127.90720120
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_131e6a1e71c941b3a926a71a12ed2e10 = L.circleMarker(
+                [37.30385848, 127.9071788],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_3b569599fe5748589712bab5b90f9594 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_b8e8bbf4aa25453dbce008392f486cf1 = $(`<div id="html_b8e8bbf4aa25453dbce008392f486cf1" style="width: 100.0%; height: 100.0%;">Waypoint 19<br>lat=37.30385848<br>lon=127.90717880</div>`)[0];
+            popup_3b569599fe5748589712bab5b90f9594.setContent(html_b8e8bbf4aa25453dbce008392f486cf1);
+        
+
+        circle_marker_131e6a1e71c941b3a926a71a12ed2e10.bindPopup(popup_3b569599fe5748589712bab5b90f9594)
+        ;
+
+        
+    
+    
+            circle_marker_131e6a1e71c941b3a926a71a12ed2e10.bindTooltip(
+                `<div>
+                     WP 19: 37.30385848, 127.90717880
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_fe872087dcf346419e2815136a9c4727 = L.circleMarker(
+                [37.30383883, 127.9071568],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_7f5900682f824cd09d480296bfd3f29d = L.popup({"maxWidth": "100%"});
+
+        
+            var html_d871bcba2d5447f8b07d2c18201cce72 = $(`<div id="html_d871bcba2d5447f8b07d2c18201cce72" style="width: 100.0%; height: 100.0%;">Waypoint 20<br>lat=37.30383883<br>lon=127.90715680</div>`)[0];
+            popup_7f5900682f824cd09d480296bfd3f29d.setContent(html_d871bcba2d5447f8b07d2c18201cce72);
+        
+
+        circle_marker_fe872087dcf346419e2815136a9c4727.bindPopup(popup_7f5900682f824cd09d480296bfd3f29d)
+        ;
+
+        
+    
+    
+            circle_marker_fe872087dcf346419e2815136a9c4727.bindTooltip(
+                `<div>
+                     WP 20: 37.30383883, 127.90715680
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_6a17786422c24b55a6629d96a0cfbbe6 = L.circleMarker(
+                [37.30382005, 127.9071342],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_a64caea31730477683ced9a677f05f90 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_9704f8f8c1284b2ca58c04c7bd44008d = $(`<div id="html_9704f8f8c1284b2ca58c04c7bd44008d" style="width: 100.0%; height: 100.0%;">Waypoint 21<br>lat=37.30382005<br>lon=127.90713420</div>`)[0];
+            popup_a64caea31730477683ced9a677f05f90.setContent(html_9704f8f8c1284b2ca58c04c7bd44008d);
+        
+
+        circle_marker_6a17786422c24b55a6629d96a0cfbbe6.bindPopup(popup_a64caea31730477683ced9a677f05f90)
+        ;
+
+        
+    
+    
+            circle_marker_6a17786422c24b55a6629d96a0cfbbe6.bindTooltip(
+                `<div>
+                     WP 21: 37.30382005, 127.90713420
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_da2eed87a30744d28b110a2435ff94e9 = L.circleMarker(
+                [37.3038011, 127.9071114],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_39984c47f16844bcbe43df5f43330db4 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_9cf73a7f5d794340a7a4936e742ee736 = $(`<div id="html_9cf73a7f5d794340a7a4936e742ee736" style="width: 100.0%; height: 100.0%;">Waypoint 22<br>lat=37.30380110<br>lon=127.90711140</div>`)[0];
+            popup_39984c47f16844bcbe43df5f43330db4.setContent(html_9cf73a7f5d794340a7a4936e742ee736);
+        
+
+        circle_marker_da2eed87a30744d28b110a2435ff94e9.bindPopup(popup_39984c47f16844bcbe43df5f43330db4)
+        ;
+
+        
+    
+    
+            circle_marker_da2eed87a30744d28b110a2435ff94e9.bindTooltip(
+                `<div>
+                     WP 22: 37.30380110, 127.90711140
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_297829c66daf4155b6fe2981da59f7f1 = L.circleMarker(
+                [37.30378208, 127.9070882],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_a91d43d34ac046a0be221351dbb2b9a5 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_cf730b30d7524b1d902a42ad2227906a = $(`<div id="html_cf730b30d7524b1d902a42ad2227906a" style="width: 100.0%; height: 100.0%;">Waypoint 23<br>lat=37.30378208<br>lon=127.90708820</div>`)[0];
+            popup_a91d43d34ac046a0be221351dbb2b9a5.setContent(html_cf730b30d7524b1d902a42ad2227906a);
+        
+
+        circle_marker_297829c66daf4155b6fe2981da59f7f1.bindPopup(popup_a91d43d34ac046a0be221351dbb2b9a5)
+        ;
+
+        
+    
+    
+            circle_marker_297829c66daf4155b6fe2981da59f7f1.bindTooltip(
+                `<div>
+                     WP 23: 37.30378208, 127.90708820
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_fc19548e98994b0c89c7604d18159328 = L.circleMarker(
+                [37.30376331, 127.907065],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_db13b6c2a6be43c49999a50408df9f46 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_f26731772f02484089b4216d06706095 = $(`<div id="html_f26731772f02484089b4216d06706095" style="width: 100.0%; height: 100.0%;">Waypoint 24<br>lat=37.30376331<br>lon=127.90706500</div>`)[0];
+            popup_db13b6c2a6be43c49999a50408df9f46.setContent(html_f26731772f02484089b4216d06706095);
+        
+
+        circle_marker_fc19548e98994b0c89c7604d18159328.bindPopup(popup_db13b6c2a6be43c49999a50408df9f46)
+        ;
+
+        
+    
+    
+            circle_marker_fc19548e98994b0c89c7604d18159328.bindTooltip(
+                `<div>
+                     WP 24: 37.30376331, 127.90706500
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_190d5d566a6347659a6531d90f11a154 = L.circleMarker(
+                [37.30374421, 127.9070424],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_aaf59199ddef4845ae53c005eea4481e = L.popup({"maxWidth": "100%"});
+
+        
+            var html_9e9d14692cee42308c9e5fd8a06a46c3 = $(`<div id="html_9e9d14692cee42308c9e5fd8a06a46c3" style="width: 100.0%; height: 100.0%;">Waypoint 25<br>lat=37.30374421<br>lon=127.90704240</div>`)[0];
+            popup_aaf59199ddef4845ae53c005eea4481e.setContent(html_9e9d14692cee42308c9e5fd8a06a46c3);
+        
+
+        circle_marker_190d5d566a6347659a6531d90f11a154.bindPopup(popup_aaf59199ddef4845ae53c005eea4481e)
+        ;
+
+        
+    
+    
+            circle_marker_190d5d566a6347659a6531d90f11a154.bindTooltip(
+                `<div>
+                     WP 25: 37.30374421, 127.90704240
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_abc677bc7d4543f0922053b81b63f470 = L.circleMarker(
+                [37.30372512, 127.9070194],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_99026e49d53a40fd85d658129f7ea4f7 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_94f4027ae6c94880aeebe3cb700865a5 = $(`<div id="html_94f4027ae6c94880aeebe3cb700865a5" style="width: 100.0%; height: 100.0%;">Waypoint 26<br>lat=37.30372512<br>lon=127.90701940</div>`)[0];
+            popup_99026e49d53a40fd85d658129f7ea4f7.setContent(html_94f4027ae6c94880aeebe3cb700865a5);
+        
+
+        circle_marker_abc677bc7d4543f0922053b81b63f470.bindPopup(popup_99026e49d53a40fd85d658129f7ea4f7)
+        ;
+
+        
+    
+    
+            circle_marker_abc677bc7d4543f0922053b81b63f470.bindTooltip(
+                `<div>
+                     WP 26: 37.30372512, 127.90701940
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_575366b9c16d4c02917a8eb42ac330fa = L.circleMarker(
+                [37.30370584, 127.906997],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_41acba140f2d47e49716b4c30084c32a = L.popup({"maxWidth": "100%"});
+
+        
+            var html_3acf01ac625648b8af1679a5b2cb1fc0 = $(`<div id="html_3acf01ac625648b8af1679a5b2cb1fc0" style="width: 100.0%; height: 100.0%;">Waypoint 27<br>lat=37.30370584<br>lon=127.90699700</div>`)[0];
+            popup_41acba140f2d47e49716b4c30084c32a.setContent(html_3acf01ac625648b8af1679a5b2cb1fc0);
+        
+
+        circle_marker_575366b9c16d4c02917a8eb42ac330fa.bindPopup(popup_41acba140f2d47e49716b4c30084c32a)
+        ;
+
+        
+    
+    
+            circle_marker_575366b9c16d4c02917a8eb42ac330fa.bindTooltip(
+                `<div>
+                     WP 27: 37.30370584, 127.90699700
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_6454d94174a54301bc1f5d07c28a0052 = L.circleMarker(
+                [37.30368639, 127.9069746],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_9a06b9b98eaf43f19bfe3f0f8a61063e = L.popup({"maxWidth": "100%"});
+
+        
+            var html_4ddefc6a32884b8bb0a1578c47cf32ff = $(`<div id="html_4ddefc6a32884b8bb0a1578c47cf32ff" style="width: 100.0%; height: 100.0%;">Waypoint 28<br>lat=37.30368639<br>lon=127.90697460</div>`)[0];
+            popup_9a06b9b98eaf43f19bfe3f0f8a61063e.setContent(html_4ddefc6a32884b8bb0a1578c47cf32ff);
+        
+
+        circle_marker_6454d94174a54301bc1f5d07c28a0052.bindPopup(popup_9a06b9b98eaf43f19bfe3f0f8a61063e)
+        ;
+
+        
+    
+    
+            circle_marker_6454d94174a54301bc1f5d07c28a0052.bindTooltip(
+                `<div>
+                     WP 28: 37.30368639, 127.90697460
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_2197e7af6722465eb4ffb36c5a8134fa = L.circleMarker(
+                [37.30366699, 127.9069525],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_1635bdbfdea5438590995fd809c08422 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_38b7094e0bdd4ad5aec9f5638c0311aa = $(`<div id="html_38b7094e0bdd4ad5aec9f5638c0311aa" style="width: 100.0%; height: 100.0%;">Waypoint 29<br>lat=37.30366699<br>lon=127.90695250</div>`)[0];
+            popup_1635bdbfdea5438590995fd809c08422.setContent(html_38b7094e0bdd4ad5aec9f5638c0311aa);
+        
+
+        circle_marker_2197e7af6722465eb4ffb36c5a8134fa.bindPopup(popup_1635bdbfdea5438590995fd809c08422)
+        ;
+
+        
+    
+    
+            circle_marker_2197e7af6722465eb4ffb36c5a8134fa.bindTooltip(
+                `<div>
+                     WP 29: 37.30366699, 127.90695250
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_bcd2088872e84977b070b2a6ab6d95e9 = L.circleMarker(
+                [37.30364764, 127.90693],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_cceea6c503554298a3ce042e5f51913f = L.popup({"maxWidth": "100%"});
+
+        
+            var html_1c610d8789de4bfd861126f600b078ea = $(`<div id="html_1c610d8789de4bfd861126f600b078ea" style="width: 100.0%; height: 100.0%;">Waypoint 30<br>lat=37.30364764<br>lon=127.90693000</div>`)[0];
+            popup_cceea6c503554298a3ce042e5f51913f.setContent(html_1c610d8789de4bfd861126f600b078ea);
+        
+
+        circle_marker_bcd2088872e84977b070b2a6ab6d95e9.bindPopup(popup_cceea6c503554298a3ce042e5f51913f)
+        ;
+
+        
+    
+    
+            circle_marker_bcd2088872e84977b070b2a6ab6d95e9.bindTooltip(
+                `<div>
+                     WP 30: 37.30364764, 127.90693000
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_8f3233bdac814c70a9e2c1a05469fae1 = L.circleMarker(
+                [37.30362875, 127.9069069],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_8a92c9c0646846da8776be9afdd6dc4c = L.popup({"maxWidth": "100%"});
+
+        
+            var html_851d8b006d8a410a917b4ed2901eee45 = $(`<div id="html_851d8b006d8a410a917b4ed2901eee45" style="width: 100.0%; height: 100.0%;">Waypoint 31<br>lat=37.30362875<br>lon=127.90690690</div>`)[0];
+            popup_8a92c9c0646846da8776be9afdd6dc4c.setContent(html_851d8b006d8a410a917b4ed2901eee45);
+        
+
+        circle_marker_8f3233bdac814c70a9e2c1a05469fae1.bindPopup(popup_8a92c9c0646846da8776be9afdd6dc4c)
+        ;
+
+        
+    
+    
+            circle_marker_8f3233bdac814c70a9e2c1a05469fae1.bindTooltip(
+                `<div>
+                     WP 31: 37.30362875, 127.90690690
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_99b4776092f0400c8feed48a8f5a731f = L.circleMarker(
+                [37.30360954, 127.9068844],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_96389759f33348089783fcf0927e1328 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_6308288774874e6d8320eccedf197004 = $(`<div id="html_6308288774874e6d8320eccedf197004" style="width: 100.0%; height: 100.0%;">Waypoint 32<br>lat=37.30360954<br>lon=127.90688440</div>`)[0];
+            popup_96389759f33348089783fcf0927e1328.setContent(html_6308288774874e6d8320eccedf197004);
+        
+
+        circle_marker_99b4776092f0400c8feed48a8f5a731f.bindPopup(popup_96389759f33348089783fcf0927e1328)
+        ;
+
+        
+    
+    
+            circle_marker_99b4776092f0400c8feed48a8f5a731f.bindTooltip(
+                `<div>
+                     WP 32: 37.30360954, 127.90688440
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_a9a50b6696884c7f841d8ba099e622bf = L.circleMarker(
+                [37.30358998, 127.9068623],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_c50ada67c34d4894a523a262c26c9a40 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_d1d3a5ff572441f89de1b1aca51b1189 = $(`<div id="html_d1d3a5ff572441f89de1b1aca51b1189" style="width: 100.0%; height: 100.0%;">Waypoint 33<br>lat=37.30358998<br>lon=127.90686230</div>`)[0];
+            popup_c50ada67c34d4894a523a262c26c9a40.setContent(html_d1d3a5ff572441f89de1b1aca51b1189);
+        
+
+        circle_marker_a9a50b6696884c7f841d8ba099e622bf.bindPopup(popup_c50ada67c34d4894a523a262c26c9a40)
+        ;
+
+        
+    
+    
+            circle_marker_a9a50b6696884c7f841d8ba099e622bf.bindTooltip(
+                `<div>
+                     WP 33: 37.30358998, 127.90686230
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_22a85a9967444bd989522e0e66b29110 = L.circleMarker(
+                [37.30357084, 127.9068397],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_38e85b4bd5854bda8130b8737beb58f5 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_c7921ee6d4474fccbd37af7f7db7bb0e = $(`<div id="html_c7921ee6d4474fccbd37af7f7db7bb0e" style="width: 100.0%; height: 100.0%;">Waypoint 34<br>lat=37.30357084<br>lon=127.90683970</div>`)[0];
+            popup_38e85b4bd5854bda8130b8737beb58f5.setContent(html_c7921ee6d4474fccbd37af7f7db7bb0e);
+        
+
+        circle_marker_22a85a9967444bd989522e0e66b29110.bindPopup(popup_38e85b4bd5854bda8130b8737beb58f5)
+        ;
+
+        
+    
+    
+            circle_marker_22a85a9967444bd989522e0e66b29110.bindTooltip(
+                `<div>
+                     WP 34: 37.30357084, 127.90683970
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_cb54b61cd2a940e68c4b8f18a4bb8711 = L.circleMarker(
+                [37.30355163, 127.906817],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_a1acdbb246cd4f34b52af3df8398f72a = L.popup({"maxWidth": "100%"});
+
+        
+            var html_c8591a119ede4c028ea412cba9bddae6 = $(`<div id="html_c8591a119ede4c028ea412cba9bddae6" style="width: 100.0%; height: 100.0%;">Waypoint 35<br>lat=37.30355163<br>lon=127.90681700</div>`)[0];
+            popup_a1acdbb246cd4f34b52af3df8398f72a.setContent(html_c8591a119ede4c028ea412cba9bddae6);
+        
+
+        circle_marker_cb54b61cd2a940e68c4b8f18a4bb8711.bindPopup(popup_a1acdbb246cd4f34b52af3df8398f72a)
+        ;
+
+        
+    
+    
+            circle_marker_cb54b61cd2a940e68c4b8f18a4bb8711.bindTooltip(
+                `<div>
+                     WP 35: 37.30355163, 127.90681700
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_2c068f547013475c9ca8ab89215eaeba = L.circleMarker(
+                [37.30353273, 127.9067939],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_b14f0d8e364f49b4a0c98d64e5a0d05e = L.popup({"maxWidth": "100%"});
+
+        
+            var html_727ee6f2f5f44d6dbc0ee492cf16b02d = $(`<div id="html_727ee6f2f5f44d6dbc0ee492cf16b02d" style="width: 100.0%; height: 100.0%;">Waypoint 36<br>lat=37.30353273<br>lon=127.90679390</div>`)[0];
+            popup_b14f0d8e364f49b4a0c98d64e5a0d05e.setContent(html_727ee6f2f5f44d6dbc0ee492cf16b02d);
+        
+
+        circle_marker_2c068f547013475c9ca8ab89215eaeba.bindPopup(popup_b14f0d8e364f49b4a0c98d64e5a0d05e)
+        ;
+
+        
+    
+    
+            circle_marker_2c068f547013475c9ca8ab89215eaeba.bindTooltip(
+                `<div>
+                     WP 36: 37.30353273, 127.90679390
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_4afa5b99d9a44a4d9b69ff67237ed179 = L.circleMarker(
+                [37.30351459, 127.9067706],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_76db78b5dfb44b889c0d290a60e2dc58 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_0eab0ae8e6f14bfb8684752ebd797b23 = $(`<div id="html_0eab0ae8e6f14bfb8684752ebd797b23" style="width: 100.0%; height: 100.0%;">Waypoint 37<br>lat=37.30351459<br>lon=127.90677060</div>`)[0];
+            popup_76db78b5dfb44b889c0d290a60e2dc58.setContent(html_0eab0ae8e6f14bfb8684752ebd797b23);
+        
+
+        circle_marker_4afa5b99d9a44a4d9b69ff67237ed179.bindPopup(popup_76db78b5dfb44b889c0d290a60e2dc58)
+        ;
+
+        
+    
+    
+            circle_marker_4afa5b99d9a44a4d9b69ff67237ed179.bindTooltip(
+                `<div>
+                     WP 37: 37.30351459, 127.90677060
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_cf02a014b33e4d488be6635eac472cdd = L.circleMarker(
+                [37.30349734, 127.9067472],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#ff8a00", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_3cbad4eadfdc434db863af2694bf168d = L.popup({"maxWidth": "100%"});
+
+        
+            var html_0aaa7bcb6e294019a33d12c5d7c9d80a = $(`<div id="html_0aaa7bcb6e294019a33d12c5d7c9d80a" style="width: 100.0%; height: 100.0%;">Waypoint 38<br>lat=37.30349734<br>lon=127.90674720</div>`)[0];
+            popup_3cbad4eadfdc434db863af2694bf168d.setContent(html_0aaa7bcb6e294019a33d12c5d7c9d80a);
+        
+
+        circle_marker_cf02a014b33e4d488be6635eac472cdd.bindPopup(popup_3cbad4eadfdc434db863af2694bf168d)
+        ;
+
+        
+    
+    
+            circle_marker_cf02a014b33e4d488be6635eac472cdd.bindTooltip(
+                `<div>
+                     WP 38: 37.30349734, 127.90674720
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var circle_marker_fd07f9b6eb9a4381886f42c600747cae = L.circleMarker(
+                [37.30348912, 127.9067296],
+                {"bubblingMouseEvents": true, "color": "white", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#d92727", "fillOpacity": 1.0, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 7, "stroke": true, "weight": 2}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+        var popup_008b6f3b18bd4ecd8dbd2b8545a9d655 = L.popup({"maxWidth": "100%"});
+
+        
+            var html_e0bb39b08be943bd83cfa5cc0a73a07f = $(`<div id="html_e0bb39b08be943bd83cfa5cc0a73a07f" style="width: 100.0%; height: 100.0%;">Waypoint 39<br>lat=37.30348912<br>lon=127.90672960</div>`)[0];
+            popup_008b6f3b18bd4ecd8dbd2b8545a9d655.setContent(html_e0bb39b08be943bd83cfa5cc0a73a07f);
+        
+
+        circle_marker_fd07f9b6eb9a4381886f42c600747cae.bindPopup(popup_008b6f3b18bd4ecd8dbd2b8545a9d655)
+        ;
+
+        
+    
+    
+            circle_marker_fd07f9b6eb9a4381886f42c600747cae.bindTooltip(
+                `<div>
+                     WP 39: 37.30348912, 127.90672960
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var marker_14465c7f9bdb45208119a086dfa8556c = L.marker(
+                [37.30417917, 127.9075712],
+                {}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+            var icon_1a754bef8b0b40b3a71ddc41a101cddd = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "play", "iconColor": "white", "markerColor": "green", "prefix": "glyphicon"}
+            );
+            marker_14465c7f9bdb45208119a086dfa8556c.setIcon(icon_1a754bef8b0b40b3a71ddc41a101cddd);
+        
+    
+            marker_14465c7f9bdb45208119a086dfa8556c.bindTooltip(
+                `<div>
+                     START / WP 1
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            var marker_65abbb0b1fb44dc681b348d2f5134f38 = L.marker(
+                [37.30348912, 127.9067296],
+                {}
+            ).addTo(map_6aef4b7420aa430c99253ef349c3df8c);
+        
+    
+            var icon_240b29822e5947a7963984cad1a917ec = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "stop", "iconColor": "white", "markerColor": "red", "prefix": "glyphicon"}
+            );
+            marker_65abbb0b1fb44dc681b348d2f5134f38.setIcon(icon_240b29822e5947a7963984cad1a917ec);
+        
+    
+            marker_65abbb0b1fb44dc681b348d2f5134f38.bindTooltip(
+                `<div>
+                     END / WP 39
+                 </div>`,
+                {"sticky": true}
+            );
+        
+    
+            map_6aef4b7420aa430c99253ef349c3df8c.fitBounds(
+                [[37.30348912, 127.9067296], [37.30417917, 127.9075712]],
+                {"padding": [40, 40]}
+            );
+        
+</script>

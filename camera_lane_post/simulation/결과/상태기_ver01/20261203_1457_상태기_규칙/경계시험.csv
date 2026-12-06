@@ -1,0 +1,31 @@
+﻿시험,시작,점수,기대,결과,통과
+Good 에서 85점 유지,Good,85 85 85 85 85,GGGGG,GGGGG,True
+Good 에서 84점 1프레임 → 그 프레임에 Normal,Good,99 84 99,GNN,GNN,True
+Good 에서 60점 → Normal (Bad 아님),Good,60,N,N,True
+"Good 에서 59점 1프레임 → Normal (Bad 아님), 다음 99점이면 Normal 유지",Good,99 59 99,GNN,GNN,True
+Good 에서 0점 1프레임이어도 → Normal (점수 크기와 상관없이 1프레임은 Bad 아님),Good,0 99,NN,NN,True
+Good 에서 59·59 → 2번째에 Bad,Good,99 59 59,GNB,GNB,True
+Normal 에서 59점 1프레임 → Normal 그대로,Normal,59 84,NN,NN,True
+Normal 에서 59·59 → 2번째에 Bad,Normal,59 59,NB,NB,True
+59·70·59 → 연속이 아니라 Bad 안 감,Good,59 70 59 70,NNNN,NNNN,True
+"Normal 에서 95·95·59·95·95·95 → 59 에서 95점 연속 횟수 0, 다시 3번째에 Good",Normal,95 95 59 95 95 95,NNNNNG,NNNNNG,True
+"경로 없음 (점수 0) 1프레임 → Normal, 2프레임 연속 → Bad (T1 과 같게 봄)",Good,99 0 99 0 0,GNNNB,GNNNB,True
+"Bad 에서 99·99·99·90·99 → 90 에서 95점 횟수 0, 80점 횟수는 이어져 5번째에 T3 Normal",Bad,99 99 99 90 99,BBBBN,BBBBN,True
+"Bad 에서 99·99·99·70·99×5 → 70 에서 두 횟수 모두 0, 다시 99 다섯 번째에 T5 Good",Bad,99 99 99 70 99 99 99 99 99,BBBBBBBBG,BBBBBBBBG,True
+T3 로 Normal 에 막 돌아온 뒤 59 한 번 → Normal 유지,Bad,85 85 85 85 85 59 85,BBBBNNN,BBBBNNN,True
+Normal 에서 95점 3프레임 → 3번째에 Good,Normal,95 95 95,NNG,NNG,True
+Normal 에서 94점은 아무리 길어도 Normal,Normal,94 94 94 94 94 94 94 94 94 94 94 94 94 94 94 94 94 94 94 94,NNNNNNNNNNNNNNNNNNNN,NNNNNNNNNNNNNNNNNNNN,True
+Normal 에서 95·95·90·95·95·95 → 연속 끊기면 다시 셈,Normal,95 95 90 95 95 95,NNNNNG,NNNNNG,True
+Bad 에서 80점 5프레임 → 5번째에 Normal,Bad,80 80 80 80 80,BBBBN,BBBBN,True
+Bad 에서 79점은 아무리 길어도 Bad,Bad,79 79 79 79 79 79 79 79 79 79 79 79 79 79 79 79 79 79 79 79,BBBBBBBBBBBBBBBBBBBB,BBBBBBBBBBBBBBBBBBBB,True
+Bad 에서 80×4 · 70 · 80×5 → 끊기면 다시 셈,Bad,80 80 80 80 70 80 80 80 80 80,BBBBBBBBBN,BBBBBBBBBN,True
+Bad 에서 95점 5프레임 → 5번째에 바로 Good (T5),Bad,95 95 95 95 95,BBBBG,BBBBG,True
+Bad 에서 94점 5프레임 → Good 아니고 Normal (T3),Bad,94 94 94 94 94,BBBBN,BBBBN,True
+"Bad 에서 99×4 · 85 → 95 연속 끊김, 80 연속은 5번 → Normal (T3)",Bad,99 99 99 99 85,BBBBN,BBBBN,True
+"Bad 에서 85 · 99×4 · 99 → 80 연속 5번째에 Normal, 그다음 Good 은 T4 로",Bad,85 99 99 99 99 99 99,BBBBNNG,BBBBNNG,True
+"Bad 복귀 중 59점 1프레임 → 연속 횟수 0부터 다시, 그 뒤 99점 5번째에 바로 Good",Bad,99 99 99 59 99 99 99 99 99,BBBBBBBBG,BBBBBBBBG,True
+"Normal 에서 84점 (Bad 안 감, Good 안 감)",Normal,84 84 84 84 84,NNNNN,NNNNN,True
+입력 1프레임 끊김 → 상태 유지,Good,99 99 99,GGG,GGG,True
+입력 2프레임 끊김 → Bad,Good,99 99 99 99,GGBB,GGBB,True
+주행: Good·Normal 카메라 · Bad GPS (GPS 항상 준비 가정),Good,99 70 40 40,camera camera camera gps,camera camera camera gps,True
+Request: Good·Normal 2 · Bad 0 (40점 첫 프레임은 아직 Normal),Good,99 70 40 40,2 2 2 0,2 2 2 0,True

@@ -1,0 +1,34 @@
+상태기 ver02 — 먼저 읽기 (2026-12-03)
+ver01(결과/상태기_ver01, state_machine/)은 그대로 두고, ver02 는 새 파일로만 만듦.
+  코드     state_machine_ver02/ (score_ver02.py · lane_state_machine_ver02.py · sweep_ver02.py)
+  실행     ~/Desktop/차선신뢰도_시뮬레이션_20261202 에서
+           ~/Desktop/차선신뢰도_시뮬레이션_전체_20261203_2058/.venv/bin/python state_machine_ver02/sweep_ver02.py
+실행 폴더 (시간 순)
+  20261203_2133_전환기준_후보비교   ver02 점수표 + 전환 기준값 후보 1,512개 비교 → 전환조건_정리_ver02.txt 먼저
+  20261203_2200_전환기준_후보비교_RGB실차설정   RGB 시나리오를 실차 설정(1.1 m · 후보정 판정 + C0 튐 거절 3)으로 → RGB실차설정_비교.txt
+      상태별_조건_ver02.csv / .xlsx   Good·Normal·Bad 별 들어옴·머묾·나감 + 점수 조건 (엑셀 시트: 설명 · 전체 · 전환 · Good · Normal · Bad)
+      data/RGB_시나리오/<sid>/<frame>.jpg   시나리오 영상 11,340장 (export_condition_view_ver02.py 로 같은 난수로 다시 만듦, 체인 재현 차이 0)
+
+MATLAB 조건별 프레임 보기
+  cd ~/Desktop/차선신뢰도_시뮬레이션_20261202/결과/상태기_ver02/matlab
+  lane_condition_viewer_ver02            창 열기 → 왼쪽 위 조건 클릭 → 왼쪽 아래 프레임 클릭
+  lane_condition_viewer_ver02(104)       조건 104번 고른 채로 (번호 = 엑셀 Good·Normal·Bad 시트 '조건번호(MATLAB)')
+  lane_condition_viewer_ver02(104, 6)    창 없이 6장 저장 → 실행 폴더/결과_matlab/조건보기/  (matlab -batch 한 번에 조건 하나씩)
+  20261203_2257_표준데이터전체_ver02   RGB 원본 2502~7007 (변형 시나리오 없음) + 기존 후처리(실차 설정) + ver02 조건만 → 시간축 보기
+      MATLAB:  lane_frame_viewer_ver02            (폴더 이름 없으면 가장 최근 *_표준데이터전체_ver02)
+               lane_frame_viewer_ver02([], 3900)  → 3900 프레임부터 · lane_frame_viewer_ver02([], [], [2650 3910]) → 창 없이 저장
+      다시 만들기: state_machine_ver02/export_full_run_ver02.py
+  20261203_2312_표준데이터전체_ver02_2   상태기 ver02_2 (사용자 지적: Good → Normal · 100 → 80/Bad 갑자기 바뀌면 안 됨)
+      신뢰도 = 한 프레임에 15점까지 내려가고 5점까지 올라감 · 상태는 한 칸씩 (Good↔Normal↔Bad) · D1 85 미만 2연속 · D2 60 미만 3연속(Normal 3프레임 뒤) · U1 75 이상 5연속 · U2 95 이상 5연속 · T0 만 바로 Bad
+      MATLAB: lane_frame_viewer_ver02_2   (회색 = 조건 점수, 검정 = 신뢰도)
+      코드: state_machine_ver02/lane_state_machine_ver02_2.py · export_full_run_ver02_2.py · sweep_ver02_2.py, 후보비교_256개.csv
+  20261203_2318_표준데이터전체_ver02_3   상태기 ver02_3 (사용자: 하한 한 번에 X · 1점씩 계단 · 100점 상황이면 100 으로 · H/H = 100·Good)
+      MATLAB: lane_frame_viewer_ver02_3 · 비교표 비교_ver02_ver02_2_ver02_3.csv (내려가는 폭 1·2·3·5점)
+      주의: 1점씩이면 차선·경로가 없어도(예: 5100 프레임) 한동안 카메라 경로 사용 → 원본 115프레임, 시나리오 위험 78→766
+  20261203_2339_표준데이터전체_ver02_4   상태기 ver02_4 = ver02_3 + 한쪽 H 이고 경로 있으면 신뢰도 하한 60 (lane_frame_viewer_ver02_4)
+      한쪽 H 중 Bad 262 → 157 · 한쪽 H 에서 Normal→Bad 0번 · 남은 157 은 이미 Bad 인데 신뢰도 60~74 에 묶여 U1(75 이상 5프레임) 못 넘는 경우가 대부분(138)
+  20261203_2358_표준데이터전체_ver02_5   상태기 ver02_5 = ver02_3 + 한쪽이라도 H 또는 L 이고 경로 있으면 하한 60 · Bad 이면 바로 Normal(KEEP) (lane_frame_viewer_ver02_5)
+  ★ 12-04 확정: 상태기 ver02_4 (20261203_2339_표준데이터전체_ver02_4)
+      상태별_조건_ver02_4.csv (신뢰도 규칙 · 상태별 들어옴/머묾/나감 + 점수 조건 153개, 원본 횟수) · 상태도_ver02_4.png
+      영상: 결과_matlab/영상_ver02_4_2502-7007.avi (MATLAB lane_video_ver02_4, 5 fps = 실제 속도)
+      다시 만들기: state_machine_ver02/export_conditions_ver02_4.py · draw_state_machine_ver02_4.py

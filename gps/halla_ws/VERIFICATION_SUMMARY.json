@@ -1,0 +1,38 @@
+{
+  "built_from": "ROS2_359WP_ZONE_120-160 + manual RViz display edits + 59 GRP edges",
+  "ros2_packages": [
+    "f9p_bringup",
+    "fma_adas_msgs",
+    "fma_adas_producers",
+    "fma_aurix_bridge",
+    "gps_waypoint_tracker_ros2"
+  ],
+  "fused_waypoints": 359,
+  "grp_road_edges": 59,
+  "zone": [
+    [
+      30,
+      45,
+      "GPS_ONLY"
+    ],
+    [
+      120,
+      160,
+      "NORMAL_LOW_SPEED"
+    ],
+    [
+      185,
+      203,
+      "GPS_ONLY"
+    ],
+    [
+      225,
+      287,
+      "GPS_ONLY"
+    ]
+  ],
+  "gps_tracker_sha256": "fd0d23ebcc1d6979529d86f49bf6cae7ecf9de26eee769e1c4e67b808dfaf875",
+  "physical_can_default_launch": "fused_gps_canfd_active_lift_test.launch.py (dry_run=false, armed=true)",
+  "aix_firmware_included": false,
+  "real_hardware_tested": false
+}

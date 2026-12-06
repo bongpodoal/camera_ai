@@ -1,0 +1,31 @@
+{
+  "waypoint_count": 363,
+  "default_mode": "NORMAL",
+  "zones": [
+    {
+      "start_wp": 34,
+      "end_wp": 49,
+      "mode": "GPS_ONLY",
+      "section_id": "GPS_ONLY_02"
+    },
+    {
+      "start_wp": 124,
+      "end_wp": 164,
+      "mode": "NORMAL_LOW_SPEED",
+      "section_id": "NORMAL_LOW_SPEED_04"
+    },
+    {
+      "start_wp": 189,
+      "end_wp": 208,
+      "mode": "GPS_ONLY",
+      "section_id": "GPS_ONLY_06"
+    },
+    {
+      "start_wp": 230,
+      "end_wp": 292,
+      "mode": "GPS_ONLY",
+      "section_id": "GPS_ONLY_08"
+    }
+  ],
+  "field_verified": true
+}

@@ -1,0 +1,11 @@
+std_msgs/Header header
+builtin_interfaces/Time measurement_stamp
+uint32 sequence
+float64 heading_rad
+float64 variance_rad2
+float64 ground_speed_mps
+float64 baseline_m
+int8 fix_status
+bool valid
+bool rtk_confirmed
+uint16 status_code
