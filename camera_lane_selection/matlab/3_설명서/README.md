@@ -9,7 +9,7 @@ ROS2 차선 파이프라인의 세 단계인 **추론 → BEV(후보 생성) →
 |---|---|
 | `1_m파일/1_추론/` | `lane_perception.m` — 원본 RGB → 신경망 추론 → 후보 → state 까지 한 파일로 합친 자체 완결 버전 (모델 내장, 4.3 MB). 추론 단계만 쓰려면 `lane_perception('prob', rgb)` |
 | `1_m파일/2_BEV_후보생성/` | `lane_cand.m` — 확률맵 → BEV 변환 → 후보 점 → 순차 RANSAC → 후보 다항식 8개 |
-| `1_m파일/3_state/` | `lane_std_core.m` — 스테이트머신 코어(한 파일). `std/` — 같은 로직을 단계별로 쪼갠 `std_*.m` 32개 (Simulink `lane_std_sl` 이 사용) |
+| `1_m파일/3_state/` | `lane_std_core.m` — 스테이트머신 코어(한 파일). `std/` — 같은 로직을 단계별로 쪼갠 `std_*.m` 33개 (2026-12-06 `std_wupd.m` 추가) (Simulink `lane_std_sl` 이 사용) |
 | `2_시뮬링크/` | `lane_infer_sl.slx`(추론), `lane_cand_sl.slx`(BEV·후보), `lane_std_sl.slx`(state), `외부함수/lane_infer_c.c·.h`(추론 C 함수 스텁) |
 | `3_설명서/` | 이 문서 |
 
