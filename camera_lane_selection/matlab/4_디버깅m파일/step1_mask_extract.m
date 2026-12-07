@@ -13,18 +13,23 @@ function step1_mask_extract(src, root, varargin)
 %   step1_mask_extract([], [], 'Range', [3600 3700], 'Sample', 0) % 연속 구간 전부 (6단계 state 를 보려면 연속 구간으로)
 %   step1_mask_extract('~/Desktop/MATLAB/RGB', [], 'Sample', 0)
 % 옵션: 'Range' [최소 최대] 프레임 번호 · 'Sample'(100, 0 = 전부) 무작위 장수 · 'Seed'(1) · 'Every'(1) 간격 · 'Show'(true) 그림
+%       'Frames' [번호 ...] 이 프레임만 처리 (step2~5 에 없는 프레임을 주면 자동으로 이 옵션으로 불림)
     H = getenv('HOME'); here = fileparts(mfilename('fullpath')); addpath(fullfile(here, '엔진'));
     if nargin < 1 || isempty(src)
         v = fullfile(H, 'github', 'camera_ai', '표준영상');
         src = {fullfile(v, '표준데이터_20261204_0801_교내1바퀴_1of2_000100-003750_5fps.mp4'), fullfile(v, '표준데이터_20261204_0801_교내1바퀴_2of2_003751-007400_5fps.mp4')};
     end
     if nargin < 2 || isempty(root), root = fullfile(H, 'Desktop', 'MATLAB', '디버깅_결과'); end
-    ip = inputParser; ip.addParameter('Range', []); ip.addParameter('Sample', 100); ip.addParameter('Seed', 1); ip.addParameter('Every', 1); ip.addParameter('Show', true); ip.parse(varargin{:}); o = ip.Results;
+    ip = inputParser; ip.addParameter('Range', []); ip.addParameter('Sample', 100); ip.addParameter('Seed', 1); ip.addParameter('Every', 1); ip.addParameter('Show', true); ip.addParameter('Frames', []); ip.parse(varargin{:}); o = ip.Results;
 
     E = list_(src);                                                                  % 입력 목록: kind(1 영상 / 2 이미지) · 파일 · 영상 안 순번 · 프레임 번호
     if ~isempty(o.Range), E = E([E.frame] >= o.Range(1) & [E.frame] <= o.Range(2)); end
     E = E(1:o.Every:end);
     if isempty(E), error('입력 프레임이 없습니다'); end
+    if ~isempty(o.Frames)                                                             % 지정 프레임만 (기존 결과에 추가)
+        miss = setdiff(o.Frames, [E.frame]); if ~isempty(miss), error('입력에 없는 프레임: %s (표준영상은 100~7400)', mat2str(miss)); end
+        E = E(ismember([E.frame], o.Frames)); o.Sample = 0;
+    end
     if o.Sample > 0 && numel(E) > o.Sample, rng(o.Seed); E = E(sort(randperm(numel(E), o.Sample))); fprintf('무작위 %d장 (Seed %d)\n', o.Sample, o.Seed); end
 
     out = fullfile(root, '01_prob'); if ~isfolder(out), mkdir(out); end
@@ -45,7 +50,9 @@ function step1_mask_extract(src, root, varargin)
         st(n, :) = [e.frame max(prob(:)) 100 * mean(prob(:) > 0.5) nnz(prob > 0.5)];
         if n == 1 || mod(n, 50) == 0, fprintf('%d/%d 프레임 %d (%.1f s)\n', n, numel(E), e.frame, toc); end
     end
-    writetable(array2table(st, 'VariableNames', {'frame', 'prob_max', 'pct_over_0p5', 'lane_px'}), fullfile(out, 'prob_stats.csv'));
+    T = array2table(st, 'VariableNames', {'frame', 'prob_max', 'pct_over_0p5', 'lane_px'}); sf = fullfile(out, 'prob_stats.csv');
+    if ~isempty(o.Frames) && isfile(sf), T0 = readtable(sf); T = [T0(~ismember(T0.frame, T.frame), :); T]; T = sortrows(T, 'frame'); end   % 지정 프레임 추가면 기존 통계와 합침
+    writetable(T, sf);
     fprintf('완료: %d장 → %s (%.1f s)\n', numel(E), out, toc);
     if o.Show
         st = sortrows(st); [x, y] = gap_(st(:, 1), st(:, 4));

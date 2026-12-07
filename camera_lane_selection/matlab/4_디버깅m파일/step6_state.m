@@ -1,4 +1,4 @@
-function step6_state(root, varargin)
+function step6_state(frames, root, varargin)
 % STEP6_STATE  [3단계 state] 후보 목록에서 왼쪽(L1)·오른쪽(R1) 주행 차선을 고르고 시간축으로 추적 (엔진/lane_std_core.m 그대로, 12-07 판).
 %   프레임 번호가 직전 +1 이 아니면 lane_std_core 가 상태를 초기화한다 → 무작위 표본에서는 매 장 초기화되므로 state 를 보려면
 %   1단계를 연속 구간으로 돌릴 것 (예: step1_mask_extract([], [], 'Range', [3600 3700], 'Sample', 0)).
@@ -7,14 +7,24 @@ function step6_state(root, varargin)
 %     state.csv           : frame, nCand, valid, srcL, srcR, tl0..tl3, tr0..tr3, W, reset(이 프레임에서 초기화 = 1)
 %     <프레임>_state.png  : 왼쪽 = 카메라 화면, 오른쪽 = BEV. L1 파랑 · R1 주황 (가상선 = 점선) · 후보 = 회색 가는 선
 %     _fig_a0a1.png       : 그림 저장본
-%   그림 (Show): 모든 프레임의 L1·R1 a0(위, −3~3 m)·a1(아래) 비교. 실측 = 진한 점, 추정·가상 = 옅은 점, 끊긴 구간은 선을 끊음
-% 사용: step6_state   ·   step6_state([], 'Speed', 1.0, 'Yaw', 0, 'Dt', 0.2)
+%     _fig_state.png      : 그림 저장본 (지정·무작위 프레임 라인 셀렉션 결과)
+%   그림 (Show): ① 모든 프레임의 L1·R1 a0(위, −3~3 m)·a1(아래) 비교 (실측 = 진한 점, 추정·가상 = 옅은 점)
+%                ② frames 를 주면 그 프레임(1~4개), 없으면 무작위 4프레임의 라인 셀렉션 결과 (카메라 화면 + BEV)
+%                   처리 안 된 프레임은 그 프레임만 추론부터 자동 처리 (그 프레임은 앞뒤가 없어 state 가 초기화된 상태로 나옴)
+% 사용: step6_state   ·   step6_state([4304 4311])   ·   step6_state([], [], 'Speed', 1.0, 'Yaw', 0, 'Dt', 0.2)
 % 옵션: 'Speed'(1.0 m/s) · 'Yaw'(0 도, 헤딩. 지금은 임시값) · 'Dt'(0.2 s) · 'Images'(true) · 'Show'(true)
-    if nargin < 1 || isempty(root), root = fullfile(getenv('HOME'), 'Desktop', 'MATLAB', '디버깅_결과'); end
+    if nargin < 1, frames = []; end
+    if ischar(frames) || isstring(frames)                                             % 예전 방식 step6_state(root, ...) 도 받음
+        if nargin >= 2, varargin = [{root} varargin]; end, root = char(frames); frames = [];
+    end
+    if nargin < 2 || isempty(root), root = fullfile(getenv('HOME'), 'Desktop', 'MATLAB', '디버깅_결과'); end
     ip = inputParser; ip.addParameter('Speed', 1.0); ip.addParameter('Yaw', 0); ip.addParameter('Dt', 0.2); ip.addParameter('Images', true); ip.addParameter('Show', true); ip.parse(varargin{:}); o = ip.Results;
     here = fileparts(mfilename('fullpath')); addpath(fullfile(here, '엔진'));
+    frames = dbg_frames(root, frames, 6);                                          % 지정 프레임(1~4개)이 앞 단계에 없으면 그 프레임만 처리
+    dbg_need(root, 5, {'Range', [3600 3799], 'Sample', 0});                          % 1~5단계 결과가 없으면 먼저 실행 (state 가 이어지도록 연속 200장)
     S = load(fullfile(root, '05_cand', 'cand.mat')); out = fullfile(root, '06_state'); if ~isfolder(out), mkdir(out); end
     [fr, ord] = sort(S.frame(:)); N = numel(fr); rows = zeros(N, 15);
+    if isempty(frames), sel = fr(sort(randperm(N, min(4, N))))'; else, sel = frames(:)'; end   % 그림 ② 프레임
     cam = struct('fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 1.1, 'pitch', 2.4 * pi / 180);
     clear lane_std_core                                                              % 상태 초기화
     for q = 1:N
@@ -22,7 +32,7 @@ function step6_state(root, varargin)
         [valid, ~, sL, sR, tl, tr, W] = lane_std_core(fr(q), n, P, Xr, C, o.Dt, o.Speed, o.Yaw);
         rst = q == 1 || fr(q) - fr(q - 1) ~= 1;
         rows(q, :) = [fr(q) n valid sL sR tl tr W rst];
-        if ~o.Images, continue; end
+        if ~o.Images && ~ismember(fr(q), sel), continue; end
         rgb = imread(fullfile(root, '01_prob', sprintf('%06d_rgb.png', fr(q))));
         bf = fullfile(root, '03_bev', sprintf('%06d_bev.png', fr(q))); if isfile(bf), bev = imread(bf); else, bev = zeros(233, 301, 3, 'uint8'); end
         for i = 1:n, rgb = cam_(rgb, P(i, :), Xr(i, :), cam, [170 170 170], false, 0); bev = bev_(bev, P(i, :), Xr(i, :), [170 170 170], false, 0); end
@@ -40,32 +50,19 @@ function step6_state(root, varargin)
     end
     writetable(array2table(rows, 'VariableNames', {'frame', 'nCand', 'valid', 'srcL', 'srcR', 'tl0', 'tl1', 'tl2', 'tl3', 'tr0', 'tr1', 'tr2', 'tr3', 'W', 'reset'}), fullfile(out, 'state.csv'));
     fprintf('완료: %d프레임 (초기화 %d번) → %s\n', N, sum(rows(:, 15)), out);
-    if o.Show, fig_(rows, out); end
-    if sum(rows(:, 15)) > N / 2, warning('프레임이 대부분 연속이 아니라 매번 초기화됨. state 를 보려면 1단계를 연속 구간으로.'); end
-end
-
-function fig_(R, out)                                                                % L1·R1 a0·a1 시간축 비교
-    f = R(:, 1); sL = R(:, 4); sR = R(:, 5); cL = [0.10 0.30 0.95]; cR = [1.00 0.50 0.00];
-    fg = figure('Name', 'step6 L1·R1 a0·a1', 'Color', 'w', 'Position', [60 60 1400 720]); try, theme(fg, 'light'); catch, end, t = tiledlayout(2, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
-    nm = {'a0 (m, 차량 위치에서 옆 거리)', 'a1 (기울기)'}; col = [6 10; 7 11];
-    for k = 1:2
-        ax = nexttile; hold on; grid on; yL = R(:, col(k, 1)); yR = R(:, col(k, 2));
-        [x, y] = gap_(f, yL); plot(x, y, '-', 'Color', [cL 0.5], 'LineWidth', 1);
-        [x, y] = gap_(f, yR); plot(x, y, '-', 'Color', [cR 0.5], 'LineWidth', 1);
-        m = sL == 1; plot(f(m), yL(m), '.', 'Color', cL, 'MarkerSize', 10); plot(f(~m), yL(~m), '.', 'Color', 0.5 * cL + 0.5, 'MarkerSize', 8);
-        m = sR == 1; plot(f(m), yR(m), '.', 'Color', cR, 'MarkerSize', 10); plot(f(~m), yR(~m), '.', 'Color', 0.5 * cR + 0.5, 'MarkerSize', 8);
-        yline(0, 'k:'); ylabel(nm{k}); xlim([min(f) - 1, max(f) + 1]);
-        if k == 1, ylim([-3 3]); else, ylim([-1 1]); end
-        legend({'L1', 'R1', 'L1 실측', 'L1 추정·가상', 'R1 실측', 'R1 추정·가상'}, 'Location', 'eastoutside');
+    if o.Show
+        dbg_plot_a0a1(rows, fullfile(out, '_fig_a0a1.png'), 'step6');
+        nc = min(2, numel(sel)); nr = ceil(numel(sel) / nc);
+        fg = figure('Name', 'step6 라인 셀렉션', 'Color', 'w', 'Position', [60 60 1500 400 * nr + 60]); try, theme(fg, 'light'); catch, end
+        t = tiledlayout(nr, nc, 'TileSpacing', 'compact', 'Padding', 'compact');
+        for i = 1:numel(sel)
+            q = find(fr == sel(i)); nexttile; imshow(imread(fullfile(out, sprintf('%06d_state.png', sel(i)))));
+            title(sprintf('%d · srcL %d srcR %d · W %.2f m%s', sel(i), rows(q, 4), rows(q, 5), rows(q, 14), repmat(' · (초기화)', 1, rows(q, 15) > 0)));
+        end
+        title(t, 'step6 라인 셀렉션: 왼쪽 = 카메라 화면, 오른쪽 = BEV · L1 파랑 · R1 주황 (점선 = 가상선) · 회색 = 후보 · src 1 실측 / 2 추정 / 0 가상·없음');
+        exportgraphics(fg, fullfile(out, '_fig_state.png'));
     end
-    xlabel(ax, '프레임');
-    title(t, sprintf('step6: L1(파랑)·R1(주황) a0·a1 · %d프레임 · 양쪽 실측 %d · 한쪽 %d · 없음 %d · 초기화 %d번', numel(f), sum(sL == 1 & sR == 1), sum(xor(sL == 1, sR == 1)), sum(sL ~= 1 & sR ~= 1), sum(R(:, 15))));
-    exportgraphics(fg, fullfile(out, '_fig_a0a1.png'));
-end
-
-function [x, y] = gap_(f, v)
-    x = f(1); y = v(1);
-    for i = 2:numel(f), if f(i) - f(i - 1) > 1, x(end + 1) = NaN; y(end + 1) = NaN; end, x(end + 1) = f(i); y(end + 1) = v(i); end %#ok<AGROW>
+    if sum(rows(:, 15)) > N / 2, warning('프레임이 대부분 연속이 아니라 매번 초기화됨. state 를 보려면 1단계를 연속 구간으로.'); end
 end
 
 function img = cam_(img, p, xr, cam, col, dashed, w)                                 % 지면 선 → 카메라 화면 (핀홀 + 높이·피치)

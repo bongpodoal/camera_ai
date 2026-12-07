@@ -35,6 +35,9 @@ function build_lane_system_share_sl()
         Simulink.BlockDiagram.copyContentsToSubsystem(blk{b, 2}, p);
         set_param(p, 'AttributesFormatString', blk{b, 4});
     end
+    for h = find_system(sub, 'LookUnderMasks', 'all', 'BlockType', 'UnitDelay')'      % 초기값이 함수(std_S0() 등)면 숫자로 바꿔 넣음 (공유본은 std/ 가 없음)
+        ic = get_param(h{1}, 'InitialCondition'); if contains(ic, 'std_'), set_param(h{1}, 'InitialCondition', mat2str(eval(ic))); end
+    end
     L = @(a, b) add_line(sub, a, b, 'autorouting', 'on');
     L('rgb/1', 'P1_Inference/1'); L('P1_Inference/1', 'P2_LaneCand/1'); L('frameIn/1', 'P2_LaneCand/2');
     for i = 1:5, L(sprintf('P2_LaneCand/%d', i), sprintf('P3_LaneSTD/%d', i)); end
@@ -57,6 +60,7 @@ function build_lane_system_share_sl()
         end
         if contains(s, 'lane_cand(')
             s = regexprep(s, 'lane_cand\(''(\w+)'',\s*', '$1_(');                   % lane_cand('bev', x) → bev_(x)
+            s = regexprep(s, 'points_\((\w+)\)', 'points_($1, cfg_().Thr)');           % 'points' 단계는 문턱을 lane_cand 가 채워 줌 → 공유본에서는 직접 넘김
             M = LC; src = 'lane_cand.m';
         elseif ~isempty(regexp(s, '\<std_\w+\(', 'once'))
             M = SD; src = 'std/std_*.m (= lane_std_core.m)';

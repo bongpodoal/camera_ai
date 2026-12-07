@@ -10,6 +10,9 @@ function varargout = lane_cand(stage, varargin)
 %     [ii, cf, xr, n] = lane_cand('fit', pts, best, ok)                  % ③-b 점 간격 1.5 m 초과 조각 정리(MaxGap) → 3차 피팅, 길이 1.8 m 미만은 직선(ShortSpan)
 %     [lane, leftNext] = lane_cand('validate', pts, pw, ii, cf, xr, n, left, ok)   % ③-c 검증(길이·점 수·기울기·곡률·잔차) + 인정된 차선 주변 0.5 m 점 제거(Suppress)
 %     [nCand, candP, candXr, candConf] = lane_cand('collect', lane1, ..., lane8)   % ④ 왼쪽(Y 큰 것)→오른쪽 순으로 정렬해 후보 목록 만들기
+%     [nCand, candP, candXr, candConf, did] = lane_cand('retry', bevP, frame, nCand, candP, candXr, candConf)   % ⑤ (12-07) 한쪽만 잡히면 빠진 쪽을 낮은 문턱으로 다시
+%   2026-12-07 ⑤ 재탐색: 강한 후보(신뢰도 ≥ StrongConf 0.25 · 길이 ≥ StrongSpan 2.5 m = lane_std_core 의 약한 후보 기준)가 차량 한쪽에만 있으면
+%     점 확률 문턱을 ThrLow(0.3)로 낮춰 ②~④를 다시 하고, 빠진 쪽 후보만 새 결과로 바꾼다 (잡힌 쪽은 그대로). 'run' 에 포함, Simulink lane_cand_sl 에는 아직 없음.
 %     lane_cand('run', '002502_prob.png')                               % (MATLAB 전용) 확률맵 PNG 파일 이름만 줘도 됨: 현재 폴더 → 이 파일 폴더 → 프로젝트 루트(및 lane_mask/)에서 찾고, 프레임 번호는 이름에서 읽음
 %   주의: 난수는 (프레임 번호, 차선 번호)로 시드하는 고정 생성기라 프레임마다 결과가 정해져 있다 (MATLAB randperm 과 같은 난수열은 아님 → 같은 차선이라도 인라이어 경계의 아주 작은 차이가 날 수 있음).
 %   2026-12-06 수정 1 (라인 셀렉션 오류): 연석이 두 줄(위·아래 모서리, 약 0.2 m 간격)로 잡히면 RANSAC·3차 피팅이 두 줄을 섞어 기울기·곡률 검사에서 떨어져 후보가 안 나왔음
@@ -28,7 +31,7 @@ function varargout = lane_cand(stage, varargin)
         case 'bev'
             varargout{1} = bev_(varargin{1});
         case 'points'
-            [varargout{1:3}] = points_(varargin{1});
+            if numel(varargin) >= 2, [varargout{1:3}] = points_(varargin{1}, varargin{2}); else, [varargout{1:3}] = points_(varargin{1}, cfg_().Thr); end   % 두 번째 인자 = 점 확률 문턱 (생략 시 Thr)
         case 'ransac'
             [varargout{1:2}] = ransac_(varargin{1}, varargin{2}, varargin{3}, varargin{4}, varargin{5}, varargin{6}, varargin{7});
         case 'fit'
@@ -37,6 +40,8 @@ function varargout = lane_cand(stage, varargin)
             [varargout{1:2}] = validate_(varargin{1}, varargin{2}, varargin{3}, varargin{4}, varargin{5}, varargin{6}, varargin{7}, varargin{8});
         case 'collect'
             [varargout{1:4}] = collect_(varargin{1}, varargin{2}, varargin{3}, varargin{4}, varargin{5}, varargin{6}, varargin{7}, varargin{8});
+        case 'retry'
+            [varargout{1:5}] = retry_(varargin{1}, varargin{2}, varargin{3}, varargin{4}, varargin{5}, varargin{6});
     end
 end
 
@@ -44,18 +49,47 @@ end
 function cfg = cfg_()
     cfg = struct('Xmax', 7, 'Xmin', 2.35, 'Yhalf', 3, 'Res', 0.02, 'fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 1.1, 'pitchDeg', 2.4, ...
         'Thr', 0.5, 'XuseMin', 2.4, 'XuseMax', 7, 'RowStep', 0.08, 'WMin', 0.03, 'WMax', 0.45, 'MaxPts', 512, 'MaxLanes', 8, 'Tol', 0.12, 'MinPoints', 12, 'MinSpan', 1.0, ...
-        'MaxGap', 1.5, 'ShortSpan', 1.8, 'Suppress', 0.5, 'nIt', 400, 'Merge', 0.35);   % Merge(12-06 수정 1): 같은 행 두 줄을 한 점으로 합치는 거리 (m)
+        'MaxGap', 1.5, 'ShortSpan', 1.8, 'Suppress', 0.5, 'nIt', 400, 'Merge', 0.35, ...   % Merge(12-06 수정 1): 같은 행 두 줄을 한 점으로 합치는 거리 (m)
+        'ThrLow', 0.3, 'StrongConf', 0.25, 'StrongSpan', 2.5);   % (12-07) 한쪽만 잡힐 때 재탐색 문턱 · 강한 후보 기준 (lane_std_core 의 WeakConf·WeakSpan 과 같게)
 end
 
 % ================================================================ 전체 한 번에
 function [nCand, candP, candXr, candConf] = run_(prob, frame)
-    cfg = cfg_(); bevP = bev_(prob); [pts, pw, nPts] = points_(bevP); left = ones(cfg.MaxPts, 1); alive = 1; L = zeros(8, 9);
+    cfg = cfg_(); bevP = bev_(prob);
+    [nCand, candP, candXr, candConf] = find_(bevP, frame, cfg.Thr);                     % ②~④ 문턱 Thr(0.5)
+    [nCand, candP, candXr, candConf] = retry_(bevP, frame, nCand, candP, candXr, candConf);   % ⑤ (12-07) 한쪽만 잡히면 빠진 쪽을 ThrLow(0.3)로
+end
+
+function [nCand, candP, candXr, candConf] = find_(bevP, frame, thr)                  % ②~④: 후보 점 → 순차 RANSAC 8회 → 정렬
+    cfg = cfg_(); [pts, pw, nPts] = points_(bevP, thr); left = ones(cfg.MaxPts, 1); alive = 1; L = zeros(8, 9);
     for k = 1:cfg.MaxLanes
         [best, ok] = ransac_(k, pts, pw, nPts, left, alive, frame); alive = ok;
         [ii, cf, xr, n] = fit_(pts, best, ok); [L(k, :), left] = validate_(pts, pw, ii, cf, xr, n, left, ok);
     end
     [nCand, candP, candXr, candConf] = collect_(L(1, :), L(2, :), L(3, :), L(4, :), L(5, :), L(6, :), L(7, :), L(8, :));
 end
+
+% ================================================================ ⑤ (12-07) 한쪽만 잡히면 빠진 쪽을 낮은 문턱으로 다시
+function [nCand, candP, candXr, candConf, did] = retry_(bevP, frame, nCand, candP, candXr, candConf)
+    cfg = cfg_(); did = 0; hasL = false; hasR = false;
+    for i = 1:nCand                                                                  % 강한 후보(라인 셀렉션에서 버려지지 않을 후보)가 어느 쪽에 있나 (X = 3 m 에서 Y 부호)
+        if candConf(i) >= cfg.StrongConf && candXr(i, 2) - candXr(i, 1) >= cfg.StrongSpan
+            if y3_(candP(i, :)) > 0, hasL = true; else, hasR = true; end
+        end
+    end
+    if hasL == hasR, return; end                                                     % 양쪽 다 있거나 둘 다 없으면 그대로
+    [n2, P2, X2, C2] = find_(bevP, frame, cfg.ThrLow);
+    L = zeros(8, 9); m = 0;
+    for i = 1:nCand                                                                  % 잡힌 쪽 후보는 그대로
+        lft = y3_(candP(i, :)) > 0; if lft == hasL && m < 8, m = m + 1; L(m, :) = [1 candP(i, :) candXr(i, :) candConf(i) 0]; end
+    end
+    for i = 1:n2                                                                     % 빠진 쪽 후보는 낮은 문턱 결과로
+        lft = y3_(P2(i, :)) > 0; if lft ~= hasL && m < 8, m = m + 1; L(m, :) = [1 P2(i, :) X2(i, :) C2(i) 0]; end
+    end
+    [nCand, candP, candXr, candConf] = collect_(L(1, :), L(2, :), L(3, :), L(4, :), L(5, :), L(6, :), L(7, :), L(8, :)); did = 1;
+end
+
+function y = y3_(p), y = ((p(4) * 3 + p(3)) * 3 + p(2)) * 3 + p(1); end              % 후보의 Y(X = 3 m)
 
 % ================================================================ ① BEV 변환
 function bevP = bev_(prob)
@@ -83,14 +117,14 @@ function bevP = bev_(prob)
 end
 
 % ================================================================ ② 후보 점
-function [pts, pw, nPts] = points_(bevP)
+function [pts, pw, nPts] = points_(bevP, thr)                                  % thr = 점 확률 문턱 (Thr 0.5, 재탐색 때 ThrLow 0.3)
     cfg = cfg_(); pts = zeros(cfg.MaxPts, 2); pw = zeros(cfg.MaxPts, 1); nPts = 0; step = max(1, round(cfg.RowStep / cfg.Res)); [nr, nc] = size(bevP);
     for r = 1:step:nr
         X = cfg.Xmax - (r - 1) * cfg.Res; if X < cfg.XuseMin || X > cfg.XuseMax, continue; end
         c = 1;
         while c <= nc
-            if bevP(r, c) > cfg.Thr
-                s = c; while c <= nc && bevP(r, c) > cfg.Thr, c = c + 1; end
+            if bevP(r, c) > thr
+                s = c; while c <= nc && bevP(r, c) > thr, c = c + 1; end
                 t = c - 1; wm = (t - s + 1) * cfg.Res;                              % 연속 구간 s..t 와 실제 폭(m)
                 if wm >= cfg.WMin && wm <= cfg.WMax && nPts < cfg.MaxPts
                     acc = 0; for j = s:t, acc = acc + bevP(r, j); end

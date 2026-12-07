@@ -5,11 +5,13 @@ function step2_mask_overlay(frames, root, varargin)
 %   그림 (Show): frames 를 주면 그 프레임, 없으면 무작위 4프레임 — 원본 위 무지개 차선
 % 사용:
 %   step2_mask_overlay                          % 합성 + 무작위 4프레임 그림
-%   step2_mask_overlay([3650 3700])             % 합성 + 지정 프레임 그림
+%   step2_mask_overlay([3650 3700])             % 합성 + 지정 프레임(1~4개) 그림. 처리 안 된 프레임은 자동으로 추론부터
 %   step2_mask_overlay([], [], 'MinProb', 0.5, 'Alpha', 0.8, 'Show', false)
     if nargin < 1, frames = []; end
     if nargin < 2 || isempty(root), root = fullfile(getenv('HOME'), 'Desktop', 'MATLAB', '디버깅_결과'); end
     ip = inputParser; ip.addParameter('MinProb', 0.05); ip.addParameter('Alpha', 0.8); ip.addParameter('Show', true); ip.parse(varargin{:}); o = ip.Results;
+    frames = dbg_frames(root, frames, 2);                                          % 지정 프레임(1~4개)이 앞 단계에 없으면 그 프레임만 처리
+    dbg_need(root, 1);                                                               % 1단계 결과가 없으면 먼저 실행
     in = fullfile(root, '01_prob'); out = fullfile(root, '02_overlay'); if ~isfolder(out), mkdir(out); end
     fr = frames_(in, '_prob.png'); if isempty(fr), error('확률맵이 없습니다: %s (step1_mask_extract 먼저)', in); end
     sel = pick_(fr, frames, 4);

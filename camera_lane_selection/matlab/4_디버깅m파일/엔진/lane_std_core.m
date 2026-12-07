@@ -43,6 +43,7 @@ function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, c
 %     (7) 좌우 평행 검사: 둘 다 실측인데 X = 4.5 m 각도 차 > 15도 (ParAng) 면 더 달라진 쪽을 가상선으로
 %     (8) 출력 제한: |a0| > 2.75 m (OutMax) 선은 출력 안 함
 %     (9) 가상선에서 이어진 선은 추정 유지(src 4)여도 가상선(점선)으로 둠
+%     (10) 폭 초기화: W 가 100프레임(WReset, 20 s) 넘게 갱신되지 않으면 초기값 Wnom 으로 되돌림. Wnom 3.5 → 3.0 m (12-07, 시작 폭도 같음)
 %   위의 11-25 · 12-06 설명 중 (1)~(9) 와 다른 값은 옛 문구. 상세: ~/Desktop/state_node_셀렉션_로직_정리.txt 8절
     NMAX = 8; MAXQ = 3; MAXH = 8; cfg = cfg_();
     persistent lv yawPrev
@@ -94,12 +95,12 @@ end
 
 % ================================================================ 설정 (상수)
 function cfg = cfg_()
-    cfg = struct('FPS', 5, 'Speed', 1.0, 'Alpha', 0.7, 'Gate', 0.6, 'MaxCoast', 25, 'LinConf', 0.35, 'AxisX', 6, 'WidthMin', 2.5, 'WidthMax', 5.0, 'Wnom', 3.5, ...
+    cfg = struct('FPS', 5, 'Speed', 1.0, 'Alpha', 0.7, 'Gate', 0.6, 'MaxCoast', 25, 'LinConf', 0.35, 'AxisX', 6, 'WidthMin', 2.5, 'WidthMax', 5.0, 'Wnom', 3.0, ...
         'HoldMax', 10, 'SlopeBlend', 0.8, 'GapTol', 0.3, 'MinRun', 1, ...
         'A0Gate', 0, 'A1Gate', 0, 'A0Abs', 1e6, 'A0HoldMax', 10, ...  실측 선 변화 제한(11-25): a0 가 직전 선과 0.5 m 이상(11-25 에 1 → 0.5) 다르면 직전 선 유지, 0.5 m 이상 차이가 10프레임(2 s, 11-25 에 1 → 2 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
         'VGate', 0.1, 'GateWarm', 50, 'RangeMax', 1e6, 'RangeHold', 5, ...
         'WeakConf', 0.25, 'WeakSpan', 2.5, 'StrongConf', 0.25, 'StrongSpan', 3.0, ...
-        'BothMax', 5, 'HoldOwnN', 5, 'VRate', 0.1, 'WConf', 0.2, 'WSpan', 2.5, 'WMinN', 5, 'WTol', 0.6, 'OldMax', 5, 'VMinOff', 1.2, 'ParAng', 15, 'OutMax', 2.75);   % (12-06 v2) BothMax: 두 선 모두 실측 아님 최대 5프레임(1 s) · HoldOwnN: 실측 뒤 5프레임 안이면 가상선 대신 자기 선 예측 · VRate: 가상선 a0 프레임당 최대 이동(m) · WConf·WSpan·WMinN: 폭 학습 조건·최소 개수 · WTol: 짝 선 폭 허용차(m) · OldMax: 마지막 실측 선(옛 선)은 실측 뒤 이 프레임 수(5 = 1 s) 안일 때만 가상선 대신 씀 · VMinOff: 단, 가상선이 차 중심 1.2 m 안쪽이고 옛 선은 바깥이면 오래돼도 옛 선   % (12-06 수정 3) 신뢰도 < WeakConf 또는 길이 < WeakSpan 후보는 버림 · (12-06 수정 2) 가상선에서 이어진 선이면 신뢰도 ≥ StrongConf · 길이 ≥ StrongSpan 실측 후보는 a0 변화 제한 없이 받음   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
+        'BothMax', 5, 'HoldOwnN', 5, 'VRate', 0.1, 'WConf', 0.2, 'WSpan', 2.5, 'WMinN', 5, 'WTol', 0.6, 'OldMax', 5, 'VMinOff', 1.2, 'ParAng', 15, 'OutMax', 2.75, 'WReset', 100);   % (12-06 v2) BothMax: 두 선 모두 실측 아님 최대 5프레임(1 s) · HoldOwnN: 실측 뒤 5프레임 안이면 가상선 대신 자기 선 예측 · VRate: 가상선 a0 프레임당 최대 이동(m) · WConf·WSpan·WMinN: 폭 학습 조건·최소 개수 · WTol: 짝 선 폭 허용차(m) · OldMax: 마지막 실측 선(옛 선)은 실측 뒤 이 프레임 수(5 = 1 s) 안일 때만 가상선 대신 씀 · VMinOff: 단, 가상선이 차 중심 1.2 m 안쪽이고 옛 선은 바깥이면 오래돼도 옛 선   % (12-06 수정 3) 신뢰도 < WeakConf 또는 길이 < WeakSpan 후보는 버림 · (12-06 수정 2) 가상선에서 이어진 선이면 신뢰도 ≥ StrongConf · 길이 ≥ StrongSpan 실측 후보는 a0 변화 제한 없이 받음   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
 end
 function n = srcnum_(s), if s == 1 || s == 2, n = 1; elseif s == 4, n = 2; else, n = 0; end, end   % 내부 src: 0 없음 1 measured 2 fused 3 virtual 4 predicted
 function a = wrap180_(a), a = mod(a + 180, 360) - 180; end
@@ -214,6 +215,8 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
     if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0, FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; end
     mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
     if ~(mL1 && mR1), Wh(20) = 0; end   % [시험 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
+    if Wh(18) > 0, Wh(19) = 0; else, Wh(19) = Wh(19) + 1; end, Wh(18) = 0;          % [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번 프레임 갱신 표시)
+    if Wh(19) >= cfg.WReset, W = cfg.Wnom; Wh(19) = 0; end                            %   WReset(100) 프레임 넘게 갱신 없으면 W = Wnom(3.5 m)
     kL1 = min(S.kL + 1, 99); kR1 = min(S.kR + 1, 99); if mL1, kL1 = 0; end, if mR1, kR1 = 0; end   % (12-06 v2) 마지막 실측 뒤 프레임 수
     bN1 = 0; if FL.v && ~mL1 && ~mR1, bN1 = S.bN + 1; end                                % (12-06 v2) 두 선 모두 실측 아님(예측·가상) 연속 프레임 수
     if bN1 > cfg.BothMax, FL = ln0_(); FR = ln0_(); srcL = 0; srcR = 0; bN1 = 0; end    %   BothMax(5프레임 = 1 s) 넘으면 차선 없음
@@ -228,7 +231,7 @@ function a = ang_(l), x = 4.5; a = atand(l.p(2) + 2 * l.p(3) * x + 3 * l.p(4) * 
 
 function [W, Wh, nW] = wupd_(W, Wm, Wh, nW, CL, CR, Sv, Wprev, cfg) %#ok<INUSD>   % [시험 폭 갱신 단순화] 양쪽 선이 모두 실측인 프레임이 5프레임 이상 연속이면 최근 5프레임 폭 평균으로 W 갱신 (신뢰도·길이·폭 범위 조건 없음). Wh(1:5) = 최근 폭, Wh(20) = 연속 프레임 수
     run = Wh(20) + 1; Wh(20) = run; Wh(1:4) = Wh(2:5); Wh(5) = Wm;
-    if run >= 5, W = mean(Wh(1:5)); nW = max(nW, cfg.WMinN); end
+    if run >= 5, W = mean(Wh(1:5)); nW = max(nW, cfg.WMinN); Wh(18) = 1; end   % Wh(18) = 1: 이번 프레임에 W 갱신 (폭 초기화 카운터용)
 end
 
 % ================================================================ 선택

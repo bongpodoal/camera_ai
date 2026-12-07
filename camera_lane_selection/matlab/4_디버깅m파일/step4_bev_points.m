@@ -9,12 +9,14 @@ function step4_bev_points(frames, root, varargin)
 %   그림 (Show): frames 를 주면 그 프레임, 없으면 무작위 4프레임 — BEV(1~3단계) 위에 후보 점
 % 사용:
 %   step4_bev_points                      % 처리 + 무작위 4프레임 그림
-%   step4_bev_points([3600 3650])         % 처리 + 지정 프레임 그림
+%   step4_bev_points([3600 3650])         % 처리 + 지정 프레임(1~4개) 그림. 처리 안 된 프레임은 자동으로 추론부터
 %   step4_bev_points([], [], 'Show', false)
     if nargin < 1, frames = []; end
     if nargin < 2 || isempty(root), root = fullfile(getenv('HOME'), 'Desktop', 'MATLAB', '디버깅_결과'); end
     ip = inputParser; ip.addParameter('Show', true); ip.parse(varargin{:}); o = ip.Results;
     here = fileparts(mfilename('fullpath')); addpath(fullfile(here, '엔진'));
+    frames = dbg_frames(root, frames, 4);                                          % 지정 프레임(1~4개)이 앞 단계에 없으면 그 프레임만 처리
+    dbg_need(root, 3);                                                               % 1~3단계 결과가 없으면 먼저 실행
     in = fullfile(root, '03_bev'); out = fullfile(root, '04_points'); if ~isfolder(out), mkdir(out); end
     f = dir(fullfile(in, '*_bevprob.png')); fr = sort(cellfun(@(s) str2double(erase(s, '_bevprob.png')), {f.name}));
     if isempty(fr), error('BEV 확률맵이 없습니다: %s (step3_bev_transform 먼저)', in); end

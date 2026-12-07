@@ -9,9 +9,9 @@
 | 1 확인 | `step2_mask_overlay.m` | 확률 0.05~0.95 무지개 합성 | `02_overlay/` |
 | 2-① | `step3_bev_transform.m` | 확률맵 → BEV 격자 (`lane_cand('bev')`) | `03_bev/` `_bevprob.png` `_bev.png` |
 | 2-② | `step4_bev_points.m` | BEV → 후보 점 (`lane_cand('points')`) | `04_points/` `points.mat` `points.csv` `_points.png` |
-| 2-③④ | `step5_bev_fit.m` | RANSAC·피팅·검증·정렬 (`'ransac'`→`'fit'`→`'validate'`→`'collect'`) | `05_cand/` `cand.mat` `cand.csv` `tried.csv`(탈락 포함) `_cand.png` |
+| 2-③④⑤ | `step5_bev_fit.m` | RANSAC·피팅·검증·정렬·재탐색 (`'ransac'`→`'fit'`→`'validate'`→`'collect'`→`'retry'`) | `05_cand/` `cand.mat` `cand.csv` `tried.csv`(탈락 포함) `_cand.png` |
 | 3 | `step6_state.m` | L1·R1 선택·추적 (`lane_std_core`) | `06_state/` `state.csv` `_state.png` |
-| — | `show_results.m` | 단계별 결과 3×3 보기 | `_view_<단계>.png` (Save) |
+| — | `show_results.m` | 인자 없이 = 단계별 이미지 3×3 창 6개(결과 없으면 자동 실행) + 표준영상 전체 7301프레임 L1·R1 a0·a1 그래프 (후보 캐시 + 현재 `lane_std_core`). `show_results('cand')` = 한 단계, `show_results('a0a1')` = 전체 그래프만 | `'Save', true` 일 때 저장 |
 | — | `run_all.m` | 1~6 한 번에 | — |
 
 기본 `<root>` = `~/Desktop/MATLAB/디버깅_결과`, 기본 입력 = `camera_ai/표준영상/` mp4 2개 (프레임 100~7400).
@@ -24,12 +24,13 @@
 |---|---|
 | `step1_mask_extract` | 처리한 모든 프레임의 차선 픽셀 수(확률 > 0.5) 시간축 선 그래프 |
 | `step2_mask_overlay` | `step2_mask_overlay([3650 3700])` = 지정 프레임, 인자 없으면 무작위 4프레임: 원본 위 무지개 차선 확률 (색 막대 = 임계값) |
-| `step3_bev_transform` | 무작위 4프레임: 위 = 원본 + 확률, 아래 = BEV (`'Frames', [..]` 로 지정 가능) |
+| `step3_bev_transform` | `step3_bev_transform([3650 3700])` = 지정 프레임, 인자 없으면 무작위 4프레임: 위 = 원본 + 확률, 아래 = BEV |
 | `step4_bev_points` | `step4_bev_points([3650 3700])` = 지정 프레임, 인자 없으면 무작위 4프레임: BEV 위 후보 점(색 = 점 평균 확률) |
 | `step5_bev_fit` | `step5_bev_fit([3650])` = 지정 프레임, 인자 없으면 무작위 4프레임: BEV + 후보 점 + 채택 선(번호·a0·a1·신뢰도) + 탈락 선(회색 점선) |
-| `step6_state` | 모든 프레임의 L1·R1 a0(−3~3 m)·a1(−1~1) 시간축 비교 (실측 = 진한 점, 추정·가상 = 옅은 점) |
+| `step6_state` | ① 모든 프레임의 L1·R1 a0(−3~3 m)·a1(−1~1) 시간축 비교 ② `step6_state([4304 4311])` = 지정 프레임(1~4개), 인자 없으면 무작위 4프레임의 라인 셀렉션 결과 (카메라 + BEV) |
 
-- 그림은 이미 처리된 프레임만 보여줄 수 있다. 없는 프레임 번호를 주면 처리된 범위를 알려주고 멈춘다.
+- **앞 단계 결과가 없으면 자동으로 먼저 실행한다** (`dbg_need.m`). 예: 빈 결과 폴더에서 `step6_state` 만 실행해도 step1~5 를 돌린 뒤 그래프를 그린다. step6 이 step1 을 새로 돌릴 때는 state 가 이어지도록 연속 3600~3799(200장, 약 1분).
+- **step2~6 은 `step5_bev_fit(3650)` 처럼 프레임 번호(1~4개)만 넣으면 된다.** 처리되지 않은 프레임이면 그 프레임만 추론부터 자동 처리한다 (`dbg_frames.m`). 5개 이상이면 멈춘다.
 - step1 기본은 무작위 100장이라 시간축 그래프·step6 그래프는 점이 흩어진다. 연속 구간은 `step1_mask_extract([], [], 'Range', [a b], 'Sample', 0)` 후 나머지 step 실행.
 
 ## 사용

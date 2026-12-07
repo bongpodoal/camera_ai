@@ -52,6 +52,8 @@ function [res, Sout] = std_fuse_state(Cl, nC, S1, pred, pick)
     if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0, FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; end
     mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
     if ~(mL1 && mR1), Wh(20) = 0; end   % [12-07 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
+    if Wh(18) > 0, Wh(19) = 0; else, Wh(19) = Wh(19) + 1; end, Wh(18) = 0;          % [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번 프레임 갱신 표시)
+    if Wh(19) >= cfg.WReset, W = cfg.Wnom; Wh(19) = 0; end                            %   WReset(100) 프레임 넘게 갱신 없으면 W = Wnom(3.5 m)
     kL1 = min(kL + 1, 99); kR1 = min(kR + 1, 99); if mL1, kL1 = 0; end, if mR1, kR1 = 0; end   % (12-06) 마지막 실측 뒤 프레임 수
     bN1 = 0; if FL.v && ~mL1 && ~mR1, bN1 = bN + 1; end                                   % (12-06) 두 선 모두 비실측 연속 수, BothMax(1 s) 넘으면 차선 없음
     if bN1 > cfg.BothMax, FL = std_ln0(); FR = std_ln0(); srcL = 0; srcR = 0; bN1 = 0; end
