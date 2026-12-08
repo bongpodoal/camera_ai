@@ -5,7 +5,7 @@ function P = lane_filter_params_cg()
     P.Strength = 0.6;                                    % C0 가중치 (보일 때 현재 비중 / 안 보일 때 과거 비중)
     P.MaxHold = 4.0;                                     % 유지 시간(초)
     P.Gate = 0.6;  P.VMax = 0.5;  P.VTau = 1;            % 속도 v: 게이트, 상한, 감쇠 시정수
-    P.W0 = 3.5;  P.WModeT7 = true;                       % 차로 폭: 기본 3.5 m, true = 그 프레임의 T7 W 사용
+    P.W0 = 3.5;  P.WModeT7 = false;                       % 차로 폭: 기본 3.5 m, true = 그 프레임의 T7 W 사용
     P.CoastL = true;                                     % T7 추정(predicted) 프레임을 약한 검출 L 로 받음
     P.RecA = 0.3;  P.RecN = 1;                           % 회복 직후 과거 비중, 적용 프레임 수
     P.OutGate = 1.0;  P.OutConf = 0.5;  P.OutMax = 2;  P.OutVisOnly = true;   % 이상값 방어 (OutGate = inf 면 끔)

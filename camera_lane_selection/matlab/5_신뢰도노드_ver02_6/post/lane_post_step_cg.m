@@ -23,7 +23,7 @@ function [S, out] = lane_post_step_cg(S, in, P)
 %   slewed, c0lim    1 = 속도 제한 / 시작점(C0) 제한이 걸림
     inF = struct('frame', in.frame, 'dtIn', in.dtIn, 'srcL', in.srcL, 'srcR', in.srcR, 'tl', in.tl, 'tr', in.tr, 'W', in.W);
     [S.lane, fo] = lane_filter_step_cg(S.lane, inF, P.lane);
-    inP = struct('left', fo.left, 'right', fo.right, 'scoreL', fo.scoreL, 'scoreR', fo.scoreR, 'W', in.W, ...
+    inP = struct('left', fo.left, 'right', fo.right, 'scoreL', fo.scoreL, 'scoreR', fo.scoreR, 'W', fo.W, ...
                  'statusL', fo.statusL, 'statusR', fo.statusR, 'dt', fo.dt, 'speed', in.speed, 'yaw', in.yaw);
     [S.path, po] = lane_path_step_cg(S.path, inP, P.path);
     out.left = fo.left;            out.right = fo.right;

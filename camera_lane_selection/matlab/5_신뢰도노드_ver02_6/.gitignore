@@ -4,3 +4,5 @@ slprj/
 *.autosave
 *_ert_rtw/
 *.exe
+*.slx.bak*
+analysis/결과/
