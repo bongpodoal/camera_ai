@@ -1,5 +1,5 @@
 function build_lane_node_ver02_6()
-%BUILD_LANE_NODE_VER02_6  Simulink 모델 lane_node_ver02_6.slx 를 만듦 (노드 서브시스템 1개 + 그 안에 후처리·점수·Stateflow 상태기)
+%BUILD_LANE_NODE_VER02_6  Simulink 모델 lane_node_ver02_6.slx 를 만듦 (노드 1개, 안에 1_후처리 → 2_신뢰도점수 → 3_상태판정) 와 팀 연결용 _share.slx
 %   노드 입력 11개: valid frame srcL srcR tl tr W (T7) · nCand candP candXr candConf (후보 검출)
 %   블록 코드는 같은 폴더의 fcn_*.m 과 post/*.m (후처리·직선/곡선 판정 원본) 에서 읽어 모델 안에 넣음. 고치면 이 함수를 다시 실행
 HERE = fileparts(mfilename('fullpath')); addpath(HERE);
@@ -17,8 +17,9 @@ set_param(mdl, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', 'Fixed
     'InitFcn', 'init_lane_node_ver02_6();');
 
 ins = {'valid', 'frame', 'srcL', 'srcR', 'tl', 'tr', 'W', 'nCand', 'candP', 'candXr', 'candConf'};
-outs = {'state', 'confidence', 'score_raw', 'transition', 'cond_row', 'geo', 'lc', 'rej_l', 'rej_r', ...
-        'road_mode', 'left', 'right', 'center', 'path', 'path_state'};
+% 앞의 7개 = 하위단에 넘기는 값, 뒤의 8개 = 확인용
+outs = {'left', 'right', 'center', 'path', 'path_state', 'state', 'confidence', ...
+        'score_raw', 'transition', 'cond_row', 'geo', 'lc', 'rej_l', 'rej_r', 'road_mode'};
 
 add_block('built-in/Subsystem', node, 'Position', [260 40 460 560], 'BackgroundColor', 'lightBlue', ...
     'TreatAsAtomicUnit', 'on');
@@ -26,54 +27,81 @@ for i = 1:numel(ins)
     y = 40 + (i - 1) * 40;
     add_block('simulink/Sources/From Workspace', [mdl '/' ins{i} '_data'], 'Position', [40 y 140 y + 24], ...
         'VariableName', ['in_' ins{i}], 'SampleTime', '0.2', 'Interpolate', 'off', 'OutputAfterFinalValue', 'Holding final value');
-    add_block('simulink/Sources/In1', [node '/' ins{i}], 'Position', [40 y 70 y + 14]);
 end
+ports(node, ins, outs);
 
-% ---- 노드 안: 블록
+% ---- 노드 안: 입력 정리 → ① 후처리 → ② 신뢰도 점수 → ③ 상태 판정
+mf(node, 'input_adapter', 'fcn_input_adapter.m', [150 60 290 300]);
+S1 = '1_후처리'; S2 = '2_신뢰도점수'; S3 = '3_상태판정';
+in1 = {'valid', 'frame', 'srcL', 'srcR', 'tl', 'tr', 'W'};
+out1 = {'left', 'right', 'status_l', 'status_r', 'score_l', 'score_r', 'center', 'path', 'path_state', 'slewed', 'c0lim', ...
+        'road_mode', 'rej_l', 'rej_r'};
+in2 = [{'frame', 'valid', 'srcL', 'srcR', 'W', 'nCand', 'candP', 'candXr', 'candConf'}, out1(1:11)];
+out2 = {'score_raw', 'cond_row', 'geo', 'lc', 'mode', 'confidence', 'miss'};
+in3 = {'mode', 'confidence', 'miss'};
+out3 = {'state', 'transition'};
+stage(node, S1, in1, out1, [380 40 540 360], 'orange');
+stage(node, S2, in2, out2, [700 40 880 620], 'yellow');
+stage(node, S3, in3, out3, [1040 240 1180 340], 'green');
+
+% ① 후처리: 직선/곡선 판정 → C0 튐 거절 → 차선 필터·가상 차선·중앙선·경로
+g = [node '/' S1];
 postDir = fullfile(HERE, 'post');
 postFiles = dir(fullfile(postDir, 'lane_*_cg.m'));
 postFiles = [fullfile(postDir, {postFiles.name}), {fullfile(postDir, 'lane_post_entry.m')}];
-mf(node, 'input_adapter', 'fcn_input_adapter.m', [150 60 290 300]);
-mf(node, 'road_mode_judge', 'fcn_road_mode.m', [340 40 480 160], {fullfile(postDir, 'lane_road_mode_step.m')});
-mf(node, 'C0_jump_reject', 'fcn_c0_reject.m', [530 60 700 200]);
-mf(node, 'lane_post', 'fcn_post.m', [750 80 900 420], postFiles);
-mf(node, 'signals_and_score', 'fcn_score.m', [1000 40 1200 700]);
-mf(node, 'confidence_update', 'fcn_confidence.m', [1320 200 1490 380]);
-chart = make_chart(node, [1500 220 1660 360]);
+mf(g, 'road_mode_judge', 'fcn_road_mode.m', [340 40 480 160], {fullfile(postDir, 'lane_road_mode_step.m')});
+mf(g, 'C0_jump_reject', 'fcn_c0_reject.m', [530 60 700 200]);
+mf(g, 'lane_post', 'fcn_post.m', [750 80 900 420], postFiles);
+for nm = ["tl_C0", "tr_C0"]
+    add_block('simulink/Signal Routing/Selector', [g '/' char(nm)], 'IndexOptions', 'Index vector (dialog)', 'Indices', '1', 'InputPortWidth', '4');
+end
+p = @(name) [name '/1'];
+feed(g, 'tl_C0', {p('tl')}); feed(g, 'tr_C0', {p('tr')});
+feed(g, 'road_mode_judge', {p('valid'), p('srcL'), p('srcR'), p('tl'), p('tr')});
+feed(g, 'C0_jump_reject', {p('valid'), p('srcL'), p('srcR'), 'tl_C0/1', 'tr_C0/1', 'road_mode_judge/1'});
+feed(g, 'lane_post', {p('valid'), p('frame'), 'C0_jump_reject/1', 'C0_jump_reject/2', p('tl'), p('tr'), p('W')});
+src1 = [arrayfun(@(k) sprintf('lane_post/%d', k), 1:11, 'UniformOutput', false), ...
+        {'road_mode_judge/1', 'C0_jump_reject/3', 'C0_jump_reject/4'}];
+for i = 1:numel(out1), feed(g, out1{i}, src1(i)); end
 
+% ② 신뢰도 점수: 신호 → 걸린 조건 → 최저 점수 → 신뢰도 갱신
+g = [node '/' S2];
+mf(g, 'signals_and_score', 'fcn_score.m', [300 40 500 700]);
+mf(g, 'confidence_update', 'fcn_confidence.m', [650 200 820 380]);
 % 점수표는 블록 파라미터
-rt = sfroot; sc = rt.find('-isa', 'Stateflow.EMChart', 'Path', [node '/signals_and_score']);
+rt = sfroot; sc = rt.find('-isa', 'Stateflow.EMChart', 'Path', [g '/signals_and_score']);
 for nm = ["LN_V", "LN_GEO"]
     d = sc.find('-isa', 'Stateflow.Data', 'Name', char(nm)); d.Scope = 'Parameter';
 end
+% signals_and_score 입력 (함수 인자 순서 = in2). srcL·srcR 은 튐 거절 전 T7 값
+feed(g, 'signals_and_score', cellfun(p, in2, 'UniformOutput', false));
+feed(g, 'confidence_update', {p('valid'), 'signals_and_score/1', 'signals_and_score/3', 'signals_and_score/4', 'signals_and_score/5', 'signals_and_score/6'});
+src2 = {'signals_and_score/1', 'signals_and_score/2', 'signals_and_score/5', 'signals_and_score/6', ...
+        'confidence_update/1', 'confidence_update/2', 'confidence_update/3'};
+for i = 1:numel(out2), feed(g, out2{i}, src2(i)); end
 
-% c0L, c0R 선택
-add_block('simulink/Signal Routing/Selector', [node '/tl_C0'], 'IndexOptions', 'Index vector (dialog)', 'Indices', '1', 'InputPortWidth', '4');
-add_block('simulink/Signal Routing/Selector', [node '/tr_C0'], 'IndexOptions', 'Index vector (dialog)', 'Indices', '1', 'InputPortWidth', '4');
-p = @(name) [name '/1'];
+% ③ 상태 판정: Good / Normal / Bad
+g = [node '/' S3];
+chart = make_chart(g, [200 40 400 180]);
+feed(g, chart, cellfun(p, in3, 'UniformOutput', false));
+feed(g, 'state', {[chart '/1']}); feed(g, 'transition', {[chart '/2']});
+
+% ---- 노드 안 연결
 A = @(k) sprintf('input_adapter/%d', k);      % 1 valid · 2 tl · 3 tr · 4 cp · 5 xr · 6 cf
-P = @(k) sprintf('lane_post/%d', k);
-
+o1 = @(nm) sprintf('%s/%d', S1, find(strcmp(out1, nm)));
+o2 = @(nm) sprintf('%s/%d', S2, find(strcmp(out2, nm)));
 feed(node, 'input_adapter', {p('valid'), p('tl'), p('tr'), p('candP'), p('candXr'), p('candConf')});
-feed(node, 'tl_C0', {A(2)}); feed(node, 'tr_C0', {A(3)});
-feed(node, 'road_mode_judge', {A(1), p('srcL'), p('srcR'), A(2), A(3)});
-feed(node, 'C0_jump_reject', {A(1), p('srcL'), p('srcR'), 'tl_C0/1', 'tr_C0/1', 'road_mode_judge/1'});
-feed(node, 'lane_post', {A(1), p('frame'), 'C0_jump_reject/1', 'C0_jump_reject/2', A(2), A(3), p('W')});
-% signals_and_score 입력 (함수 인자 순서). srcL·srcR 은 튐 거절 전 T7 값
-feed(node, 'signals_and_score', {p('frame'), A(1), p('srcL'), p('srcR'), p('W'), p('nCand'), A(4), A(5), A(6), ...
-    P(1), P(2), P(3), P(4), P(5), P(6), P(7), P(8), P(9), P(10), P(11)});
-feed(node, 'confidence_update', {A(1), 'signals_and_score/1', 'signals_and_score/3', 'signals_and_score/4', 'signals_and_score/5', 'signals_and_score/6'});
-feed(node, chart, {'confidence_update/1', 'confidence_update/2', 'confidence_update/3'});
+feed(node, S1, {A(1), p('frame'), p('srcL'), p('srcR'), A(2), A(3), p('W')});
+feed(node, S2, [{p('frame'), A(1), p('srcL'), p('srcR'), p('W'), p('nCand'), A(4), A(5), A(6)}, ...
+    cellfun(o1, out1(1:11), 'UniformOutput', false)]);
+feed(node, S3, {o2('mode'), o2('confidence'), o2('miss')});
+from = struct('left', o1('left'), 'right', o1('right'), 'center', o1('center'), 'path', o1('path'), ...
+    'path_state', o1('path_state'), 'state', [S3 '/1'], 'confidence', o2('confidence'), 'score_raw', o2('score_raw'), ...
+    'transition', [S3 '/2'], 'cond_row', o2('cond_row'), 'geo', o2('geo'), 'lc', o2('lc'), ...
+    'rej_l', o1('rej_l'), 'rej_r', o1('rej_r'), 'road_mode', o1('road_mode'));
+for i = 1:numel(outs), feed(node, outs{i}, {from.(outs{i})}); end
 
-outSrc = {[chart '/1'], 'confidence_update/2', 'signals_and_score/1', [chart '/2'], 'signals_and_score/2', ...
-          'signals_and_score/5', 'signals_and_score/6', 'C0_jump_reject/3', 'C0_jump_reject/4', ...
-          'road_mode_judge/1', P(1), P(2), P(7), P(8), P(9)};
-for i = 1:numel(outs)
-    add_block('simulink/Sinks/Out1', [node '/' outs{i}]);
-    feed(node, outs{i}, outSrc(i));
-end
-
-% ---- 최상위: 입력 · 출력 저장 · Scope
+% ---- 최상위: 입력 · 출력 저장
 for i = 1:numel(ins), add_line(mdl, [ins{i} '_data/1'], sprintf('lane_node/%d', i), 'autorouting', 'smart'); end
 for i = 1:numel(outs)
     y = 60 + (i - 1) * 55;
@@ -81,12 +109,50 @@ for i = 1:numel(outs)
         'Position', [620 y 720 y + 24]);
     add_line(mdl, sprintf('lane_node/%d', i), ['out_' outs{i} '/1'], 'autorouting', 'smart');
 end
-add_block('simulink/Sinks/Scope', [mdl '/scope'], 'NumInputPorts', '3', 'Position', [620 580 680 660]);
-for i = 1:3, add_line(mdl, sprintf('lane_node/%d', i), sprintf('scope/%d', i), 'autorouting', 'smart'); end
+for g = {S1, S2, S3}, Simulink.BlockDiagram.arrangeSystem([node '/' g{1}]); end
 Simulink.BlockDiagram.arrangeSystem(node);
 save_system(mdl, fullfile(HERE, [mdl '.slx']));
 fprintf('저장: %s\n', fullfile(HERE, [mdl '.slx']));
+make_share(HERE, node, ins, outs);
 open_system(mdl);                                        % 만든 모델 창 띄우기
+end
+
+function make_share(HERE, node, ins, outs)
+% 팀 연결용: 데이터 블록 없이 노드 1개 + 입력 11 + 출력. 점수표는 모델 안(모델 워크스페이스)에 저장
+mdl = 'lane_node_ver02_6_share';
+if bdIsLoaded(mdl), close_system(mdl, 0); end
+ws = warning('off', 'Simulink:Engine:MdlFileShadowing'); new_system(mdl); warning(ws);
+set_param(mdl, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', 'FixedStep', '0.2');
+mw = get_param(mdl, 'ModelWorkspace');
+for nm = ["LN_V", "LN_GEO"], assignin(mw, char(nm), evalin('base', char(nm))); end
+add_block(node, [mdl '/lane_node'], 'Position', [260 40 460 640]);
+dims = struct('tl', '4', 'tr', '4', 'candP', '[8 4]', 'candXr', '[8 2]', 'candConf', '8');
+for i = 1:numel(ins)
+    d = '1'; if isfield(dims, ins{i}), d = dims.(ins{i}); end
+    y = 50 + (i - 1) * 54;
+    add_block('simulink/Sources/In1', [mdl '/' ins{i}], 'Position', [60 y 90 y + 14], 'PortDimensions', d, 'SampleTime', '0.2');
+    add_line(mdl, [ins{i} '/1'], sprintf('lane_node/%d', i), 'autorouting', 'smart');
+end
+for i = 1:numel(outs)
+    y = 50 + (i - 1) * 40;
+    add_block('simulink/Sinks/Out1', [mdl '/' outs{i}], 'Position', [640 y 670 y + 14]);
+    add_line(mdl, sprintf('lane_node/%d', i), [outs{i} '/1'], 'autorouting', 'smart');
+end
+set_param(mdl, 'SimulationCommand', 'update');           % 입력 크기·형식이 맞는지 컴파일 확인
+save_system(mdl, fullfile(HERE, [mdl '.slx']));
+fprintf('저장: %s\n', fullfile(HERE, [mdl '.slx']));
+close_system(mdl, 0);
+end
+
+function ports(sys, ins, outs)
+for i = 1:numel(ins), add_block('simulink/Sources/In1', [sys '/' ins{i}], 'Position', [40 40 * i 70 40 * i + 14]); end
+for i = 1:numel(outs), add_block('simulink/Sinks/Out1', [sys '/' outs{i}], 'Position', [1400 40 * i 1430 40 * i + 14]); end
+end
+
+function stage(parent, name, ins, outs, pos, color)
+path = [parent '/' name];
+add_block('built-in/Subsystem', path, 'Position', pos, 'BackgroundColor', color);
+ports(path, ins, outs);
 end
 
 function feed(sys, blk, src)

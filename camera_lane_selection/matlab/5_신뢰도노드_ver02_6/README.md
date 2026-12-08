@@ -2,6 +2,14 @@
 
 파이프라인의 마지막 노드입니다. `P1 추론 → P2 후보 → P3 라인 셀렉(T7) → 이 노드`
 
+## 파일
+
+| 파일 | 용도 |
+|---|---|
+| `lane_node_ver02_6_share.slx` | **팀 연결용.** 노드 1개와 입력 11개 · 출력 15개만 있음. 점수표까지 안에 있어 이 파일만으로 열림 |
+| `lane_node_ver02_6.slx` | 시험용. 같은 노드에 `data/` 의 녹화 4,506프레임을 넣어 실행 |
+| `run_pipeline_ver02_6.m` | 표준영상 → `../1_m파일` 앞단 → 이 노드 → 결과 CSV · 영상 (`out/`) |
+
 ## 실행 (MATLAB R2026a · Simulink · Stateflow)
 
 이 폴더에서:
@@ -9,10 +17,10 @@
 ```matlab
 open_system('lane_node_ver02_6')
 sim('lane_node_ver02_6')
+run_pipeline_ver02_6        % C:\camera_ai\표준영상 필요, 전체 약 40분
 ```
 
-입력은 `data/` 의 녹화 4,506프레임을 자동으로 읽습니다 (`init_lane_node_ver02_6.m`).
-`fcn_*.m` · `post/*.m` 을 고친 뒤에는 `build_lane_node_ver02_6` 으로 모델을 다시 만듭니다 (slx 에서 직접 고친 내용은 덮어씀).
+`fcn_*.m` · `post/*.m` 을 고친 뒤에는 `build_lane_node_ver02_6` 으로 두 모델을 다시 만듭니다 (slx 에서 직접 고친 내용은 덮어씀).
 
 ## 입력 11개
 
@@ -29,20 +37,30 @@ sim('lane_node_ver02_6')
 
 ## 출력
 
-`state` (1 Good · 2 Normal · 3 Bad), `confidence`, `score_raw`, `transition`, `cond_row`, `geo`, `lc`, `rej_l`, `rej_r`, `road_mode`, `left`, `right`, `center`, `path`, `path_state`
+| 구분 | 이름 |
+|---|---|
+| 하위단용 7개 | `left`, `right`, `center`, `path` (3차식 계수 4개), `path_state`, `state` (1 Good · 2 Normal · 3 Bad), `confidence` |
+| 확인용 8개 | `score_raw`, `transition`, `cond_row`, `geo`, `lc`, `rej_l`, `rej_r`, `road_mode` |
 
-## 노드 안의 순서
+## 노드 안의 구조
 
-`input_adapter → road_mode_judge → C0_jump_reject → lane_post → signals_and_score → confidence_update → 상태기(Stateflow)`
+| 단계 | 하는 일 | 쓰는 입력 |
+|---|---|---|
+| `input_adapter` | 배열 모양만 맞춤 | |
+| `1_후처리` | 직선/곡선 판정 → C0 튐 거절 → 차선 필터 · 가상 차선 · 중앙선 · 경로 | P3 7개 |
+| `2_신뢰도점수` | 조건 162개 중 최저점 → 신뢰도 갱신 | 후처리 결과 + P3 + P2 4개 |
+| `3_상태판정` | Stateflow 상태기 Good / Normal / Bad | 신뢰도 |
 
 ## 확인한 것
 
-녹화 입력 4,506프레임에서 상태 · 신뢰도 · 점수 · `road_mode` · `left` · `right` · `center` · `path` 가 기존 ver02_6 결과와 차이 0.
+- 녹화 입력 4,506프레임에서 상태 · 신뢰도 · 점수 · `road_mode` · `left` · `right` · `center` · `path` 가 기존 ver02_6 결과와 차이 0.
+- 표준영상 7,301프레임을 `run_pipeline_ver02_6` 으로 실행: Good 63.8 % · Normal 12.9 % · Bad 23.2 % (2026-12-08, 앞단은 `1_m파일`).
 
 ## 아직 안 된 것 · 주의
 
-- **앞단 모델과 연결해 돌려 보지 않았습니다.** `P3` / `lane_std_sl` 은 후보 4개를 아직 내보내지 않습니다.
-- **녹화 데이터는 12-08 변경 전의 T7 결과입니다.** 12-08 `lane_std_core.m` 은 출력 형식은 같지만 기본 폭 `Wnom` 이 3.0 m 입니다. 이 노드는 `W` 가 3.0 이상 3.3 m 미만이면 점수를 낮춥니다 (첫 프레임 95, 이후 75). 시작 직후나 폭 초기화 뒤에 점수가 낮게 나올 수 있으며, 새 T7 결과로는 아직 확인하지 않았습니다.
+- **앞단 Simulink 모델과는 연결해 보지 않았습니다.** `P3` / `lane_std_sl` 은 후보 4개를 아직 내보내지 않습니다.
+- **위 전체 실행의 T7 값은 `적용영상/20261208_1821_*.csv` 와 다릅니다** (후보 수 761프레임, `W` 4,341프레임). 원인은 확인하지 않았습니다.
+- **`data/` 의 녹화 데이터는 12-08 변경 전의 T7 결과입니다.** 이 노드는 `W` 가 3.0 이상 3.3 m 미만이면 점수를 낮춥니다 (첫 프레임 95, 이후 75). 좌우가 모두 H 인 프레임은 점수와 관계없이 Good 입니다.
 - 속도 · 요레이트는 입력으로 받지 않고 `NaN` 입니다.
 - C0 는 ver02_6 의 튐 거절(0.3 / 1.0 / 0.2 m, 3프레임)을 씁니다. 실차 후처리 노드의 C0 hold 와 다릅니다.
 - ROS2 노드는 아닙니다 (Simulink 모델만).
