@@ -68,7 +68,12 @@ class Core6(Core):
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESK = os.path.expanduser('~/Desktop')
 DEF_DATA = DESK + '/ayolom_postprocess/8_T7후처리완료_MinRun1_20261126/결과/t7_post_all.csv'
-DEF_VIDEO = DESK + '/표준데이터_rgb_5fps.mp4'
+def _first(*ps):                                                             # 있는 첫 경로 (없으면 첫 번째)
+    for q in ps:
+        if os.path.exists(q % 2502 if '%' in q else q): return q
+    return ps[0]
+LAB = os.environ.get('LANE_DATA', DESK + '/LAB')                             # 맥북: 데이터가 ~/Desktop/LAB 아래 (LANE_DATA 로 바꿀 수 있음)
+DEF_VIDEO = _first(DESK + '/표준데이터_rgb_5fps.mp4', LAB + '/표준데이터_rgb_5fps.mp4')
 FDT = 0.2; TXDT = 0.05; PH = 5; PDT = TXDT / PH; KMH = 1 / 3.6; DMAX = 27.0; VLEN = 7.0
 GUARD = np.array([3.0, 2.0, 5.0, 5.0])
 SRC = {1: '측정', 2: '예측', 0: '그 외'}
@@ -108,7 +113,7 @@ class Data:
         s.lat = d[['ms_model', 'ms_cand', 'ms_std', 'ms_post']].sum(1).to_numpy(float) / 1000.0 if 'ms_model' in d else np.full(n, 0.35)
 
 
-PROB = DESK + '/ayolom_result/전체_2502-7007_672x384/lane_mask/%06d_prob.png'
+PROB = _first(DESK + '/ayolom_result/전체_2502-7007_672x384/lane_mask/%06d_prob.png', LAB + '/전체프레임_2502-7007/lane_mask/%06d_prob.png')
 SEG = DESK + '/ayolom_result/구간분류/frame_labels.csv'                     # 11-11 구간 분류 (오프라인, 비교용)
 MODE_THR, MODE_N = 0.07, 5                                                   # 직선/곡선 판정 (2026-12-02 사용자): |C1| ≥ 0.07 5프레임 연속 → 곡선, < 0.07 5프레임 → 직선
 MODE_NAME = ('직선', '곡선')
@@ -174,7 +179,8 @@ def seg_labels():
 
 def candidates(f0, f1, cam_h, pitch):
     """칩 확률맵 → lane_cand 후보 (프레임마다, 녹화 차 기준). 카메라 설정별로 core/ 에 캐시."""
-    cp = os.path.join(HERE, 'core', f'cand_{f0}-{f1}_h{cam_h:g}_p{pitch:g}.npz')
+    import hashlib; tag = hashlib.md5(open(os.path.join(HERE, 'core', 'libcand.so'), 'rb').read()).hexdigest()[:8]   # 생성 코드가 바뀌면 캐시도 새로
+    cp = os.path.join(HERE, 'core', f'cand_{f0}-{f1}_h{cam_h:g}_p{pitch:g}_{tag}.npz')
     if os.path.exists(cp):
         z = np.load(cp, allow_pickle=True); return list(z['c'])
     cd = Cand(cam_h, pitch); out = []; t0 = time.time()
@@ -380,6 +386,7 @@ def gui(sim, video_path, a):
     scr = pygame.display.set_mode((W, H)); pygame.display.set_caption('차선 시뮬레이터 v6 — state_node 검증 · 차선 번호 바뀜 검사 · S자 시험')
     try: fp = subprocess.run(['fc-match', '-f', '%{file}', 'Noto Sans CJK KR:style=Regular'], capture_output=True, text=True).stdout.strip()
     except Exception: fp = None
+    if not (fp and os.path.exists(fp) and ('CJK' in fp or 'Nanum' in fp or 'Gothic' in fp)): fp = next((q for q in ['/System/Library/Fonts/AppleSDGothicNeo.ttc', '/Library/Fonts/NanumGothic.ttf', '/System/Library/Fonts/Supplemental/AppleGothic.ttf'] if os.path.exists(q)), None)   # 맥북 한글 글꼴
     F = lambda sz: pygame.font.Font(fp if fp and os.path.exists(fp) else None, sz)
     f12, f14, f16, f20 = F(12), F(14), F(16), F(20)
     D = sim.D; cap = cv2.VideoCapture(video_path); vlast = [-9, None]
