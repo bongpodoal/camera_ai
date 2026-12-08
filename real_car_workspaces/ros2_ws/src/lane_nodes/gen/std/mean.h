@@ -5,7 +5,7 @@
 // File: mean.h
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-26 20:36:32
+// C/C++ source code generated on  : 2026-12-08 20:49:44
 //
 
 #ifndef MEAN_H
@@ -18,9 +18,11 @@
 
 // Function Declarations
 namespace coder {
-double b_mean(const double x[12]);
+double b_mean(const double x[10]);
 
-double mean(const double x[10]);
+double c_mean(const double x[5]);
+
+double mean(const double x[12]);
 
 } // namespace coder
 

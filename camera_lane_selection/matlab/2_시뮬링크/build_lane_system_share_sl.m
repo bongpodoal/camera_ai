@@ -14,17 +14,17 @@ function build_lane_system_share_sl()
     sub = [mdl '/LaneSystem']; add_block('simulink/Ports & Subsystems/Subsystem', sub, 'Position', [260 40 520 330]);
     empty_(sub); set_param(sub, 'TreatAsAtomicUnit', 'on');
     ins = {'rgb', '[384 672 3]', 'uint8'; 'frameIn', '1', 'double'; 'dtIn', '1', 'double'; 'speed', '1', 'double'; 'yaw', '1', 'double'};
-    outs = {'valid'; 'frame'; 'srcL'; 'srcR'; 'tl'; 'tr'; 'W'};
+    outs = {'valid'; 'frame'; 'srcL'; 'srcR'; 'tl'; 'tr'; 'W'; 'nCand'; 'candP'; 'candXr'; 'candConf'};   % (12-08) 8~11 = P2 후보 (lane_post 입력용, 같은 프레임)
     for i = 1:5
         add_block('simulink/Sources/In1', [mdl '/' ins{i, 1}], 'Position', [30 40 + 55 * i 60 54 + 55 * i], 'PortDimensions', ins{i, 2}, 'SampleTime', '0.2', 'OutDataTypeStr', ins{i, 3});
         add_block('simulink/Sources/In1', [sub '/' ins{i, 1}], 'Position', [30 60 + 130 * i 60 74 + 130 * i], 'PortDimensions', ins{i, 2}, 'OutDataTypeStr', ins{i, 3});
     end
-    for i = 1:7
+    for i = 1:11
         add_block('simulink/Sinks/Out1', [mdl '/' outs{i}], 'Position', [700 40 + 45 * i 730 54 + 45 * i]);
         add_block('simulink/Sinks/Out1', [sub '/' outs{i}], 'Position', [1600 60 + 90 * i 1630 74 + 90 * i]);
     end
     for i = 1:5, add_line(mdl, [ins{i, 1} '/1'], ['LaneSystem/' num2str(i)]); end
-    for i = 1:7, add_line(mdl, ['LaneSystem/' num2str(i)], [outs{i} '/1']); end
+    for i = 1:11, add_line(mdl, ['LaneSystem/' num2str(i)], [outs{i} '/1']); end
     % ---- 하위 모델 내용을 서브시스템으로 복사 ----
     blk = {'P1_Inference', 'lane_infer_sl', [250 80 520 260], 'P1 추론 (자리 표시: 0 을 냄. 실제 = OAK 칩 / lane_perception.m)';
            'P2_LaneCand', 'lane_cand_sl', [650 60 900 260], 'P2 BEV·후보 (lane_cand.m): BEV → 후보 점 → 순차 RANSAC 8회 → 후보 8개';
@@ -43,6 +43,7 @@ function build_lane_system_share_sl()
     for i = 1:5, L(sprintf('P2_LaneCand/%d', i), sprintf('P3_LaneSTD/%d', i)); end
     L('dtIn/1', 'P3_LaneSTD/6'); L('speed/1', 'P3_LaneSTD/7'); L('yaw/1', 'P3_LaneSTD/8');
     for i = 1:7, L(sprintf('P3_LaneSTD/%d', i), [outs{i} '/1']); end
+    for i = 2:5, L(sprintf('P2_LaneCand/%d', i), [outs{i + 6} '/1']); end   % (12-08) P2 후보 nCand·candP·candXr·candConf 도 밖으로 (P3 로 가는 선에서 갈라짐)
     % ---- MATLAB Function 블록에 외부 함수 코드를 로컬 함수로 넣기 ----
     LC = funcs_(fileread(which('lane_cand')));                                        % lane_cand.m 의 로컬 함수들
     SD = containers.Map(); d = dir(fullfile(here, 'std', 'std_*.m'));
@@ -75,8 +76,9 @@ function build_lane_system_share_sl()
     t = sprintf(['[공유본] 이 파일 하나로 열림 (MATLAB + Simulink). P2·P3 의 MATLAB Function 블록 안에 실제 코드가 들어 있음. P1 추론은 자리 표시(0)\n' ...
         '[입력]  rgb 원본 384x672x3 uint8 | frameIn 프레임 순번(+1 씩, 끊기면 state 초기화) | dtIn 프레임 간격(s) | speed 속도(m/s) | yaw 헤딩(도, 좌회전+)\n' ...
         '[출력]  valid | frame | srcL/srcR 1 실측 · 2 추정 · 0 가상/없음 | tl/tr 왼쪽/오른쪽 [a0 a1 a2 a3] (Y = a0 + a1 X + a2 X^2 + a3 X^3, X 전방·Y 왼쪽 m) | W 차로 폭(m)\n' ...
+        '[출력 8~11, P2 후보 · lane_post 입력용]  nCand 후보 수(0~8) | candP 8x4 후보별 [a0 a1 a2 a3] | candXr 8x2 후보별 보인 구간 [시작 끝](m) | candConf 8x1 후보별 확신도 (nCand 행까지만 유효)\n' ...
         '[P1→P2] prob 384x672 (0~1)   [P2→P3] frame, nCand, candP 8x4, candXr 8x2, candConf 8x1\n' ...
-        '[설정]  2026-12-07 시험판: 카메라 높이 1.1 m · 피치 2.4° (P2 cfg_), state 규칙 (P3 std_cfg)\n' ...
+        '[설정]  2026-12-08 판: 카메라 높이 1.1 m · 피치 0.6° (P2 cfg_), state 규칙 (P3 std_cfg: 추적 게이트 · 각도 12° · 차 밑 제외 · 가상선 하한 0.9 m)\n' ...
         '[원본]  github bongpodoal/camera_ai · camera_lane_selection/matlab (1_m파일, 2_시뮬링크/std) · 만든 스크립트 build_lane_system_share_sl.m']);
     a = Simulink.Annotation(sub, t); a.Position = [30 760]; a.FontSize = 13; a.ForegroundColor = 'black'; a.BackgroundColor = '[1.0, 0.98, 0.8]';
     a = Simulink.Annotation(mdl, '공유용 차선 시스템 (RGB → L1·R1). LaneSystem 을 더블클릭해 단계별 구조를 본다.'); a.Position = [260 360]; a.FontSize = 13;

@@ -5,7 +5,7 @@
 // File: xnrm2.cpp
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-26 20:36:32
+// C/C++ source code generated on  : 2026-12-08 20:49:44
 //
 
 // Include Files
@@ -16,14 +16,14 @@
 // Function Definitions
 //
 // Arguments    : int n
-//                const double x[120]
+//                const double x[40]
 //                int ix0
 // Return Type  : double
 //
 namespace coder {
 namespace internal {
 namespace blas {
-double b_xnrm2(int n, const double x[120], int ix0)
+double b_xnrm2(int n, const double x[40], int ix0)
 {
   double scale;
   double y;
@@ -71,11 +71,11 @@ double b_xnrm2(int n, const double x[120], int ix0)
 
 //
 // Arguments    : int n
-//                const double x[40]
+//                const double x[120]
 //                int ix0
 // Return Type  : double
 //
-double xnrm2(int n, const double x[40], int ix0)
+double xnrm2(int n, const double x[120], int ix0)
 {
   double scale;
   double y;

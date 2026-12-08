@@ -57,7 +57,7 @@ P="lib/lane_"; GPID=""; CD=""
 PARAMS="${PARAMS:-$HOME/car_setup/live_params.sh}"; PAUSE="$OUT/.pause"; rm -f "$PAUSE"; SEG=0; VW=""
 num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 load_params() {   # 파일 값이 기준 (파일에 없으면 1.0 · 200 · 2.0). 숫자가 아니면 거부
-  local C="${COEF_SCALE:-1.0}" M="${MAX_SPEED:-200}" L="${LOOKAHEAD:-2.0}" B="${WHEELBASE:-0.44}" H="${CAM_HEIGHT:-1.2}" T="${CAM_PITCH:-2.4}" G="${HEADING_COMP:-0}" S="${SEND_ON_NEW:-1}" Q="${POSTCORR:-1}" E="${EGO_GPS:-0}" k v
+  local C="${COEF_SCALE:-1.0}" M="${MAX_SPEED:-200}" L="${LOOKAHEAD:-2.0}" B="${WHEELBASE:-0.44}" H="${CAM_HEIGHT:-1.1}" T="${CAM_PITCH:-0.6}" G="${HEADING_COMP:-0}" S="${SEND_ON_NEW:-1}" Q="${POSTCORR:-1}" E="${EGO_GPS:-0}" k v
   if [ -f "$PARAMS" ]; then
     while IFS='=' read -r k v; do v="${v%%#*}"; v="${v//[[:space:]]/}"
       case "$k" in COEF_SCALE) C="$v";; MAX_SPEED) M="$v";; LOOKAHEAD) L="$v";; WHEELBASE) B="$v";; CAM_HEIGHT) H="$v";; CAM_PITCH) T="$v";; HEADING_COMP) G="$v";; SEND_ON_NEW) S="$v";; POSTCORR) Q="$v";; EGO_GPS) E="$v";; GPS_PORT) GPS_PORT="$v";; GPS_BAUD) GPS_BAUD="$v";; GPS_MODE) GPS_MODE_F="$v";; HALLA_GPS_DEV) HALLA_GPS_DEV="$v";; HALLA_RTCM_DEV) HALLA_RTCM_DEV="$v";; esac

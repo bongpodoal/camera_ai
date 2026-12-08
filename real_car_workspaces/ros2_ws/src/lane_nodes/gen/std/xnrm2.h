@@ -5,7 +5,7 @@
 // File: xnrm2.h
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-26 20:36:32
+// C/C++ source code generated on  : 2026-12-08 20:49:44
 //
 
 #ifndef XNRM2_H
@@ -20,9 +20,9 @@
 namespace coder {
 namespace internal {
 namespace blas {
-double b_xnrm2(int n, const double x[120], int ix0);
+double b_xnrm2(int n, const double x[40], int ix0);
 
-double xnrm2(int n, const double x[40], int ix0);
+double xnrm2(int n, const double x[120], int ix0);
 
 } // namespace blas
 } // namespace internal

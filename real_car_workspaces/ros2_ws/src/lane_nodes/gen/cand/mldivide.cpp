@@ -4,8 +4,8 @@
 // government, commercial, or other organizational use.
 // File: mldivide.cpp
 //
-// MATLAB Coder version            : 26.2
-// C/C++ source code generated on  : 06-Dec-2026 21:22:39
+// MATLAB Coder version            : 26.1
+// C/C++ source code generated on  : 2026-12-08 20:49:56
 //
 
 // Include Files
@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <emmintrin.h>
 
 // Function Definitions
 //
@@ -35,9 +34,9 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
   double absxk;
   double scale;
   double temp;
-  int b_i;
   int exitg1;
   int ix;
+  int knt;
   int rankA;
   signed char jpvt[2];
   std::copy(&A[0], &A[1024], &b_A[0]);
@@ -45,10 +44,10 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
     boolean_T b;
     jpvt[j] = static_cast<signed char>(j + 1);
     work[j] = 0.0;
-    b_i = (j << 9) + 1;
+    knt = (j << 9) + 1;
     temp = 0.0;
     scale = 3.312168642111238E-170;
-    for (int k{b_i}; k <= b_i + 511; k++) {
+    for (int k{knt}; k <= knt + 511; k++) {
       absxk = std::abs(A[k - 1]);
       if (absxk > scale) {
         double t;
@@ -64,10 +63,10 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
     temp = scale * std::sqrt(temp);
     b = std::isnan(temp);
     if (b) {
-      ix = b_i;
+      ix = knt;
       do {
         exitg1 = 0;
-        if (ix <= b_i + 511) {
+        if (ix <= knt + 511) {
           if (std::isnan(A[ix - 1])) {
             exitg1 = 1;
           } else {
@@ -84,22 +83,22 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
   }
   for (int i{0}; i < 2; i++) {
     int ii;
-    int knt;
+    int ii_tmp;
     int pvt;
-    knt = i << 9;
-    ii = knt + i;
+    ii_tmp = i << 9;
+    ii = ii_tmp + i;
     ix = 0;
-    if ((2 - i > 1) && (Y[1] > Y[i])) {
+    if ((2 - i > 1) && (Y[i + 1] > Y[i])) {
       ix = 1;
     }
     pvt = i + ix;
     if (pvt != i) {
       ix = pvt << 9;
       for (int k{0}; k < 512; k++) {
-        b_i = ix + k;
-        temp = b_A[b_i];
-        rankA = knt + k;
-        b_A[b_i] = b_A[rankA];
+        knt = ix + k;
+        temp = b_A[knt];
+        rankA = ii_tmp + k;
+        b_A[knt] = b_A[rankA];
         b_A[rankA] = temp;
       }
       ix = jpvt[pvt];
@@ -108,8 +107,8 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
       Y[pvt] = Y[i];
       vn2[pvt] = vn2[i];
     }
+    rankA = ii + 2;
     absxk = b_A[ii];
-    pvt = ii + 2;
     tau[i] = 0.0;
     temp = internal::blas::b_xnrm2(511 - i, b_A, ii + 2);
     if (temp != 0.0) {
@@ -131,15 +130,8 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
       if (std::abs(scale) < 1.0020841800044864E-292) {
         knt = 0;
         ix = (ii - i) + 512;
-        rankA = (((((ix - ii) - 1) / 2) << 1) + ii) + 2;
-        b_i = rankA - 2;
         do {
           knt++;
-          for (int k{pvt}; k <= b_i; k += 2) {
-            _mm_storeu_pd(&b_A[k - 1],
-                          _mm_mul_pd(_mm_set1_pd(9.9792015476736E+291),
-                                     _mm_loadu_pd(&b_A[k - 1])));
-          }
           for (int k{rankA}; k <= ix; k++) {
             b_A[k - 1] *= 9.9792015476736E+291;
           }
@@ -164,11 +156,6 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
         }
         tau[i] = (scale - absxk) / scale;
         temp = 1.0 / (absxk - scale);
-        b_i = rankA - 2;
-        for (int k{pvt}; k <= b_i; k += 2) {
-          _mm_storeu_pd(&b_A[k - 1], _mm_mul_pd(_mm_set1_pd(temp),
-                                                _mm_loadu_pd(&b_A[k - 1])));
-        }
         for (int k{rankA}; k <= ix; k++) {
           b_A[k - 1] *= temp;
         }
@@ -180,13 +167,7 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
         tau[i] = (scale - b_A[ii]) / scale;
         temp = 1.0 / (b_A[ii] - scale);
         ix = (ii - i) + 512;
-        b_i = (((((ix - ii) - 1) / 2) << 1) + ii) + 2;
-        rankA = b_i - 2;
-        for (int k{pvt}; k <= rankA; k += 2) {
-          _mm_storeu_pd(&b_A[k - 1], _mm_mul_pd(_mm_set1_pd(temp),
-                                                _mm_loadu_pd(&b_A[k - 1])));
-        }
-        for (int k{b_i}; k <= ix; k++) {
+        for (int k{rankA}; k <= ix; k++) {
           b_A[k - 1] *= temp;
         }
         absxk = scale;
@@ -196,40 +177,40 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
     if (i + 1 < 2) {
       scale = b_A[ii];
       b_A[ii] = 1.0;
-      rankA = ii + 513;
+      ii_tmp = ii + 513;
       if (tau[0] != 0.0) {
-        knt = 512;
-        b_i = ii + 511;
-        while ((knt > 0) && (b_A[b_i] == 0.0)) {
+        pvt = 512;
+        knt = ii + 511;
+        while ((pvt > 0) && (b_A[knt] == 0.0)) {
+          pvt--;
           knt--;
-          b_i--;
         }
-        pvt = 1;
+        knt = 1;
         ix = ii + 512;
         do {
           exitg1 = 0;
-          if (ix + 1 <= (ii + knt) + 512) {
+          if (ix + 1 <= (ii + pvt) + 512) {
             if (b_A[ix] != 0.0) {
               exitg1 = 1;
             } else {
               ix++;
             }
           } else {
-            pvt = 0;
+            knt = 0;
             exitg1 = 1;
           }
         } while (exitg1 == 0);
       } else {
-        knt = 0;
         pvt = 0;
+        knt = 0;
       }
-      if (knt > 0) {
-        if (pvt != 0) {
+      if (pvt > 0) {
+        if (knt != 0) {
           work[0] = 0.0;
-          for (int j{rankA}; j <= rankA; j += 512) {
+          for (int j{ii_tmp}; j <= ii_tmp; j += 512) {
             temp = 0.0;
-            b_i = j + knt;
-            for (int k{j}; k < b_i; k++) {
+            ix = j + pvt;
+            for (int k{j}; k < ix; k++) {
               temp += b_A[k - 1] * b_A[(ii + k) - j];
             }
             ix = ((j - ii) - 513) / 512;
@@ -237,16 +218,16 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
           }
         }
         if (!(-tau[0] == 0.0)) {
-          b_i = ii + 512;
-          for (int k{0}; k < pvt; k++) {
+          ix = ii + 512;
+          for (int k{0}; k < knt; k++) {
             if (work[0] != 0.0) {
               temp = work[0] * -tau[0];
-              ix = knt + b_i;
-              for (int j{b_i + 1}; j <= ix; j++) {
-                b_A[j - 1] += b_A[((ii + j) - b_i) - 1] * temp;
+              rankA = pvt + ix;
+              for (int j{ix + 1}; j <= rankA; j++) {
+                b_A[j - 1] += b_A[((ii + j) - ix) - 1] * temp;
               }
             }
-            b_i += 512;
+            ix += 512;
           }
         }
       }
@@ -287,17 +268,8 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
       temp *= tau[j];
       if (temp != 0.0) {
         b_B[j] -= temp;
-        ix = j + 512;
-        b_i = j + 510;
-        for (int k{j + 2}; k <= b_i; k += 2) {
-          _mm_storeu_pd(
-              &b_B[k - 1],
-              _mm_sub_pd(_mm_loadu_pd(&b_B[k - 1]),
-                         _mm_mul_pd(_mm_loadu_pd(&b_A[(k + (j << 9)) - 1]),
-                                    _mm_set1_pd(temp))));
-        }
-        for (int k{ix}; k < 513; k++) {
-          b_B[511] -= b_A[(j << 9) + 511] * temp;
+        for (int k{j + 2}; k < 513; k++) {
+          b_B[k - 1] -= b_A[(k + (j << 9)) - 1] * temp;
         }
       }
     }
@@ -307,10 +279,10 @@ void b_mldivide(const double A[1024], const double B[512], double Y[2])
   }
   for (int k{rankA}; k >= 1; k--) {
     ix = jpvt[k - 1] - 1;
-    b_i = (k - 1) << 9;
-    Y[ix] /= b_A[(k + b_i) - 1];
+    knt = (k - 1) << 9;
+    Y[ix] /= b_A[(k + knt) - 1];
     for (int j{0}; j <= k - 2; j++) {
-      Y[jpvt[0] - 1] -= Y[ix] * b_A[b_i];
+      Y[jpvt[0] - 1] -= Y[ix] * b_A[knt];
     }
   }
 }
@@ -334,13 +306,15 @@ void mldivide(const double A[16], double B[4])
   for (int j{0}; j < 3; j++) {
     int a;
     int b;
+    int jj;
     int mmj;
     signed char b_i;
     mmj = 2 - j;
     b = j * 5;
+    jj = j * 5;
     jA = 5 - j;
     a = 0;
-    smax = std::abs(b_A[b]);
+    smax = std::abs(b_A[jj]);
     for (int k{2}; k < jA; k++) {
       double s;
       s = std::abs(b_A[(b + k) - 1]);
@@ -349,8 +323,7 @@ void mldivide(const double A[16], double B[4])
         smax = s;
       }
     }
-    if (b_A[b + a] != 0.0) {
-      int vectorUB;
+    if (b_A[jj + a] != 0.0) {
       if (a != 0) {
         jA = j + a;
         ipiv[j] = static_cast<signed char>(jA + 1);
@@ -367,24 +340,18 @@ void mldivide(const double A[16], double B[4])
         b_A[j + 12] = b_A[jA + 12];
         b_A[jA + 12] = smax;
       }
-      jA = (b - j) + 4;
-      a = (((((jA - b) - 1) / 2) << 1) + b) + 2;
-      vectorUB = a - 2;
-      for (int i{b + 2}; i <= vectorUB; i += 2) {
-        _mm_storeu_pd(&b_A[i - 1], _mm_div_pd(_mm_loadu_pd(&b_A[i - 1]),
-                                              _mm_set1_pd(b_A[b])));
-      }
-      for (int i{a}; i <= jA; i++) {
-        b_A[i - 1] /= b_A[b];
+      jA = (jj - j) + 4;
+      for (int i{b + 2}; i <= jA; i++) {
+        b_A[i - 1] /= b_A[jj];
       }
     }
-    jA = b;
-    for (int k{0}; k <= mmj; k++) {
-      smax = b_A[(b + (k << 2)) + 4];
+    jA = jj;
+    for (int i{0}; i <= mmj; i++) {
+      smax = b_A[(b + (i << 2)) + 4];
       if (smax != 0.0) {
         a = (jA - j) + 8;
-        for (int i{jA + 6}; i <= a; i++) {
-          b_A[i - 1] += b_A[((b + i) - jA) - 5] * -smax;
+        for (int k{jA + 6}; k <= a; k++) {
+          b_A[k - 1] += b_A[((jj + k) - jA) - 5] * -smax;
         }
       }
       jA += 4;
@@ -396,22 +363,22 @@ void mldivide(const double A[16], double B[4])
       B[b_i - 1] = smax;
     }
   }
-  for (int k{0}; k < 4; k++) {
-    jA = k << 2;
-    if (B[k] != 0.0) {
-      for (int i{k + 2}; i < 5; i++) {
-        B[i - 1] -= B[k] * b_A[(i + jA) - 1];
+  for (int i{0}; i < 4; i++) {
+    jA = i << 2;
+    if (B[i] != 0.0) {
+      for (int k{i + 2}; k < 5; k++) {
+        B[k - 1] -= B[i] * b_A[(k + jA) - 1];
       }
     }
   }
-  for (int k{3}; k >= 0; k--) {
-    jA = k << 2;
-    smax = B[k];
+  for (int i{3}; i >= 0; i--) {
+    jA = i << 2;
+    smax = B[i];
     if (smax != 0.0) {
-      smax /= b_A[k + jA];
-      B[k] = smax;
-      for (int i{0}; i < k; i++) {
-        B[i] -= B[k] * b_A[i + jA];
+      smax /= b_A[i + jA];
+      B[i] = smax;
+      for (int k{0}; k < i; k++) {
+        B[k] -= B[i] * b_A[k + jA];
       }
     }
   }
@@ -434,9 +401,9 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
   double scale;
   double smax;
   int A_tmp;
-  int b_i;
   int exitg1;
   int ix;
+  int knt;
   int pvt;
   signed char jpvt[4];
   std::copy(&A[0], &A[2048], &b_A[0]);
@@ -444,10 +411,10 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
     boolean_T b;
     jpvt[j] = static_cast<signed char>(j + 1);
     work[j] = 0.0;
-    b_i = (j << 9) + 1;
+    knt = (j << 9) + 1;
     smax = 0.0;
     scale = 3.312168642111238E-170;
-    for (int k{b_i}; k <= b_i + 511; k++) {
+    for (int k{knt}; k <= knt + 511; k++) {
       absxk = std::abs(A[k - 1]);
       if (absxk > scale) {
         double t;
@@ -463,10 +430,10 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
     smax = scale * std::sqrt(smax);
     b = std::isnan(smax);
     if (b) {
-      ix = b_i;
+      ix = knt;
       do {
         exitg1 = 0;
-        if (ix <= b_i + 511) {
+        if (ix <= knt + 511) {
           if (std::isnan(A[ix - 1])) {
             exitg1 = 1;
           } else {
@@ -487,25 +454,25 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
     lastv = i << 9;
     ii = lastv + i;
     ix = 5 - i;
-    b_i = 0;
+    knt = 0;
     if (4 - i > 1) {
       smax = Y[i];
       for (int k{2}; k < ix; k++) {
         scale = Y[(i + k) - 1];
         if (scale > smax) {
-          b_i = k - 1;
+          knt = k - 1;
           smax = scale;
         }
       }
     }
-    pvt = i + b_i;
+    pvt = i + knt;
     if (pvt != i) {
       ix = pvt << 9;
       for (int k{0}; k < 512; k++) {
-        b_i = ix + k;
-        smax = b_A[b_i];
+        knt = ix + k;
+        smax = b_A[knt];
         A_tmp = lastv + k;
-        b_A[b_i] = b_A[A_tmp];
+        b_A[knt] = b_A[A_tmp];
         b_A[A_tmp] = smax;
       }
       ix = jpvt[pvt];
@@ -514,8 +481,8 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
       Y[pvt] = Y[i];
       vn2[pvt] = vn2[i];
     }
+    A_tmp = ii + 2;
     absxk = b_A[ii];
-    lastv = ii + 2;
     tau[i] = 0.0;
     smax = internal::blas::xnrm2(511 - i, b_A, ii + 2);
     if (smax != 0.0) {
@@ -535,23 +502,16 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
         scale = -scale;
       }
       if (std::abs(scale) < 1.0020841800044864E-292) {
-        pvt = 0;
+        knt = 0;
         ix = (ii - i) + 512;
-        A_tmp = (((((ix - ii) - 1) / 2) << 1) + ii) + 2;
-        b_i = A_tmp - 2;
         do {
-          pvt++;
-          for (int k{lastv}; k <= b_i; k += 2) {
-            _mm_storeu_pd(&b_A[k - 1],
-                          _mm_mul_pd(_mm_set1_pd(9.9792015476736E+291),
-                                     _mm_loadu_pd(&b_A[k - 1])));
-          }
+          knt++;
           for (int k{A_tmp}; k <= ix; k++) {
             b_A[k - 1] *= 9.9792015476736E+291;
           }
           scale *= 9.9792015476736E+291;
           absxk *= 9.9792015476736E+291;
-        } while ((std::abs(scale) < 1.0020841800044864E-292) && (pvt < 20));
+        } while ((std::abs(scale) < 1.0020841800044864E-292) && (knt < 20));
         smax = internal::blas::xnrm2(511 - i, b_A, ii + 2);
         scale = std::abs(absxk);
         if (scale < smax) {
@@ -570,15 +530,10 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
         }
         tau[i] = (scale - absxk) / scale;
         smax = 1.0 / (absxk - scale);
-        b_i = A_tmp - 2;
-        for (int k{lastv}; k <= b_i; k += 2) {
-          _mm_storeu_pd(&b_A[k - 1], _mm_mul_pd(_mm_set1_pd(smax),
-                                                _mm_loadu_pd(&b_A[k - 1])));
-        }
         for (int k{A_tmp}; k <= ix; k++) {
           b_A[k - 1] *= smax;
         }
-        for (int k{0}; k < pvt; k++) {
+        for (int k{0}; k < knt; k++) {
           scale *= 1.0020841800044864E-292;
         }
         absxk = scale;
@@ -586,13 +541,7 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
         tau[i] = (scale - b_A[ii]) / scale;
         smax = 1.0 / (b_A[ii] - scale);
         ix = (ii - i) + 512;
-        b_i = (((((ix - ii) - 1) / 2) << 1) + ii) + 2;
-        A_tmp = b_i - 2;
-        for (int k{lastv}; k <= A_tmp; k += 2) {
-          _mm_storeu_pd(&b_A[k - 1], _mm_mul_pd(_mm_set1_pd(smax),
-                                                _mm_loadu_pd(&b_A[k - 1])));
-        }
-        for (int k{b_i}; k <= ix; k++) {
+        for (int k{A_tmp}; k <= ix; k++) {
           b_A[k - 1] *= smax;
         }
         absxk = scale;
@@ -603,23 +552,25 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
       scale = b_A[ii];
       b_A[ii] = 1.0;
       if (tau[i] != 0.0) {
+        boolean_T exitg2;
         lastv = 512 - i;
-        b_i = (ii - i) + 511;
-        while ((lastv > 0) && (b_A[b_i] == 0.0)) {
+        knt = (ii - i) + 511;
+        while ((lastv > 0) && (b_A[knt] == 0.0)) {
           lastv--;
-          b_i--;
+          knt--;
         }
         pvt = 2 - i;
-        while (pvt + 1 > 0) {
+        exitg2 = false;
+        while (!exitg2 && (pvt + 1 > 0)) {
           ix = (ii + (pvt << 9)) + 512;
-          b_i = ix;
+          knt = ix;
           do {
             exitg1 = 0;
-            if (b_i + 1 <= ix + lastv) {
-              if (b_A[b_i] != 0.0) {
+            if (knt + 1 <= ix + lastv) {
+              if (b_A[knt] != 0.0) {
                 exitg1 = 1;
               } else {
-                b_i++;
+                knt++;
               }
             } else {
               pvt--;
@@ -627,7 +578,7 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
             }
           } while (exitg1 == 0);
           if (exitg1 == 1) {
-            break;
+            exitg2 = true;
           }
         }
       } else {
@@ -641,8 +592,8 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
           A_tmp = (ii + (pvt << 9)) + 513;
           for (int j{ii + 513}; j <= A_tmp; j += 512) {
             smax = 0.0;
-            b_i = j + lastv;
-            for (int k{j}; k < b_i; k++) {
+            ix = j + lastv;
+            for (int k{j}; k < ix; k++) {
               smax += b_A[k - 1] * b_A[(ii + k) - j];
             }
             ix = ((j - ii) - 513) / 512;
@@ -650,17 +601,17 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
           }
         }
         if (!(-tau[i] == 0.0)) {
-          b_i = ii + 512;
+          ix = ii + 512;
           for (int k{0}; k <= pvt; k++) {
             smax = work[k];
             if (smax != 0.0) {
               smax *= -tau[i];
-              ix = lastv + b_i;
-              for (int j{b_i + 1}; j <= ix; j++) {
-                b_A[j - 1] += b_A[((ii + j) - b_i) - 1] * smax;
+              A_tmp = lastv + ix;
+              for (int j{ix + 1}; j <= A_tmp; j++) {
+                b_A[j - 1] += b_A[((ii + j) - ix) - 1] * smax;
               }
             }
-            b_i += 512;
+            ix += 512;
           }
         }
       }
@@ -703,16 +654,7 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
       smax *= tau[j];
       if (smax != 0.0) {
         b_B[j] -= smax;
-        ix = ((((511 - j) / 2) << 1) + j) + 2;
-        b_i = ix - 2;
-        for (int k{j + 2}; k <= b_i; k += 2) {
-          _mm_storeu_pd(
-              &b_B[k - 1],
-              _mm_sub_pd(_mm_loadu_pd(&b_B[k - 1]),
-                         _mm_mul_pd(_mm_loadu_pd(&b_A[(k + (j << 9)) - 1]),
-                                    _mm_set1_pd(smax))));
-        }
-        for (int k{ix}; k < 513; k++) {
+        for (int k{j + 2}; k < 513; k++) {
           b_B[k - 1] -= b_A[(k + (j << 9)) - 1] * smax;
         }
       }
@@ -723,11 +665,11 @@ void mldivide(const double A[2048], const double B[512], double Y[4])
   }
   for (int k{pvt}; k >= 1; k--) {
     ix = jpvt[k - 1] - 1;
-    b_i = (k - 1) << 9;
-    Y[ix] /= b_A[(k + b_i) - 1];
+    knt = (k - 1) << 9;
+    Y[ix] /= b_A[(k + knt) - 1];
     for (int j{0}; j <= k - 2; j++) {
       A_tmp = jpvt[j] - 1;
-      Y[A_tmp] -= Y[ix] * b_A[j + b_i];
+      Y[A_tmp] -= Y[ix] * b_A[j + knt];
     }
   }
 }

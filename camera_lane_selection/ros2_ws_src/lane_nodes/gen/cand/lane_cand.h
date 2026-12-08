@@ -5,7 +5,7 @@
 // File: lane_cand.h
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-16 15:15:14
+// C/C++ source code generated on  : 2026-12-08 20:49:56
 //
 
 #ifndef LANE_CAND_H
@@ -18,7 +18,7 @@
 
 // Function Declarations
 void bev__init();
-void lane_cand_set_camera(double h_m, double pitch_deg);   // 2026-11-29 손으로 추가: 카메라 높이 m · 피치 deg
+void lane_cand_set_camera(double h_m, double pitch_deg);   // 손으로 추가 (patch_cand_camera.py): 카메라 높이 m · 피치 deg
 
 extern void lane_cand(const double varargin_1[258048], double varargin_2,
                       double *varargout_1, double varargout_2[32],

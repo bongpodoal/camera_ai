@@ -25,7 +25,7 @@ from rcl_interfaces.msg import ParameterDescriptor
 from PIL import Image as PImage, ImageDraw, ImageFont
 DYN = ParameterDescriptor(dynamic_typing=True)
 
-CAM = dict(fx=516.9537, fy=516.8018, cx=331.5627, cy=191.5408, H=1.2, pitch=math.radians(2.4))     # 672x384 (뒤 노드와 같은 값) · 높이 1.2 m (2026-11-29 사용자, 이전 0.98)
+CAM = dict(fx=516.9537, fy=516.8018, cx=331.5627, cy=191.5408, H=1.1, pitch=math.radians(0.6))     # 672x384 (뒤 노드와 같은 값) · 높이 1.1 m · 피치 0.6° (2026-12-08, 이전 1.2 m · 2.4°)
 SC = 1.4                                                                                             # 카메라 영상 확대
 CL, CR, CG, CGRAY, CY = (255, 140, 38), (13, 128, 255), (64, 217, 26), (170, 170, 170), (0, 217, 255)   # BGR
 SN = {0: 'X', 1: 'H', 2: 'L', 3: 'V_H', 4: 'V_L'}; SD = {0: '없음', 1: '실측', 2: '유지', 3: '가상', 4: '가상'}

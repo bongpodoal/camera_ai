@@ -5,7 +5,7 @@
 // File: rtGetInf.h
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-16 15:15:14
+// C/C++ source code generated on  : 2026-12-08 20:49:56
 //
 
 #ifndef RTGETINF_H

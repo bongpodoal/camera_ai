@@ -50,6 +50,12 @@ function [res, Sout] = std_fuse_state(Cl, nC, S1, pred, pick)
     % [12-07] 평행 규칙(src 4 가 반대쪽 모양 따름) 끔 · 가상선 a0 이동 제한(VRate) 끔
     if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0, FL.p = [FR.p(1) + Wprev, FR.p(2:4)]; end   % [12-07] 가상선 = 반대편 선의 완전한 평행 이동: a0 = 반대편 a0 ± 기억 폭 W, a1~a3 = 반대편
     if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0, FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; end
+    if cfg.HoldAng > 0                                                               % (12-08 v2 보강 3, 끔) 유지 선(내부 4)이 X = 3 m 에서 MaxAng 도 넘게 꺾였으면 반대편 실측 선의 평행 가상선으로
+        if srcL == 4 && FL.v && abs(std_a3(FL)) > cfg.MaxAng && FR.v && (srcR == 1 || srcR == 2), FL.p = [FR.p(1) + Wprev, FR.p(2:4)]; srcL = 3; end
+        if srcR == 4 && FR.v && abs(std_a3(FR)) > cfg.MaxAng && FL.v && (srcL == 1 || srcL == 2), FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; srcR = 3; end
+    end
+    if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0 && FL.p(1) < cfg.VMin, FL.p(1) = max(-FR.p(1), cfg.VMin); end    % (12-08 v2 보강 1) 가상선 하한: 가상선이 차 반폭(VMin 0.9 m) 안쪽이나 반대편이면
+    if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0 && FR.p(1) > -cfg.VMin, FR.p(1) = min(-FL.p(1), -cfg.VMin); end  %   반대편 실측 선과 차 중심 대칭 위치로
     mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
     if ~(mL1 && mR1), Wh(20) = 0; end   % [12-07 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
     if Wh(18) > 0, Wh(19) = 0; else, Wh(19) = Wh(19) + 1; end, Wh(18) = 0;          % [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번 프레임 갱신 표시)

@@ -1,4 +1,4 @@
-# 차선 ROS2 3노드 — m파일·시뮬링크 묶음 (2026-12-06 정리, 2026-12-07 시험판 반영)
+# 차선 ROS2 3노드 — m파일·시뮬링크 묶음 (2026-12-06 정리, 2026-12-07 시험판 반영, 2026-12-08 판 반영)
 
 ROS2 차선 파이프라인의 세 단계인 **추론 → BEV(후보 생성) → state(스테이트머신)** 의 MATLAB m파일과 Simulink 모델을 모아 둔 폴더다.
 원본은 `~/Desktop/MATLAB/시뮬링크/` 에 그대로 있고, 이 폴더는 복사본이다 (원본은 수정하지 않았다).
@@ -10,7 +10,7 @@ ROS2 차선 파이프라인의 세 단계인 **추론 → BEV(후보 생성) →
 | `1_m파일/` | `lane_perception.m` — 원본 RGB → 신경망 추론 → 후보 → state 까지 한 파일로 합친 자체 완결 버전 (모델 내장, 4.3 MB). 추론 단계만 쓰려면 `lane_perception('prob', rgb)` (이 파일 안의 후보·state 는 12-06 이전 판, 추론만 쓸 것) |
 | | `lane_cand.m` — 확률맵 → BEV 변환 → 후보 점 → 순차 RANSAC → 후보 다항식 8개 (카메라 높이 1.1 m, 12-07) |
 | | `lane_std_core.m` — 스테이트머신 코어(한 파일, 12-07 시험판 반영) |
-| `2_시뮬링크/` | `lane_infer_sl.slx`(추론), `lane_cand_sl.slx`(BEV·후보), `lane_std_sl.slx`(state), **`lane_system_sl.slx`(3단계 통합: RGB → L1·R1, 위 3개를 모델 참조)** + `build_lane_system_sl.m`(통합 모델 다시 만들기), **`lane_system_share_sl.slx`(공유용: 파일 하나로 열림)** + `build_lane_system_share_sl.m`, `demo_lane_system_sl.m`(표준영상으로 통합 모델 실행·그림), `std/` — `lane_std_core.m` 과 같은 로직을 단계별로 쪼갠 `std_*.m` 34개 (`lane_std_sl` 이 사용, 모델을 열면 자동으로 경로 추가, 12-07 `std_ang.m` 추가), `외부함수/lane_infer_c.c·.h`(추론 C 함수 스텁) |
+| `2_시뮬링크/` | `lane_infer_sl.slx`(추론), `lane_cand_sl.slx`(BEV·후보), `lane_std_sl.slx`(state), **`lane_system_sl.slx`(3단계 통합: RGB → L1·R1, 위 3개를 모델 참조)** + `build_lane_system_sl.m`(통합 모델 다시 만들기), **`lane_system_share_sl.slx`(공유용: 파일 하나로 열림)** + `build_lane_system_share_sl.m`, `demo_lane_system_sl.m`(표준영상으로 통합 모델 실행·그림), `std/` — `lane_std_core.m` 과 같은 로직을 단계별로 쪼갠 `std_*.m` 35개 (`lane_std_sl` 이 사용, 모델을 열면 자동으로 경로 추가, 12-07 `std_ang.m` · 12-08 `std_a3.m` 추가), `외부함수/lane_infer_c.c·.h`(추론 C 함수 스텁) |
 | `3_설명서/` | 이 문서 |
 | `4_디버깅m파일/` | 단계별 디버깅 함수 step1~6 (결과 이미지·CSV·그림). 사용법은 그 폴더 README |
 
@@ -90,7 +90,7 @@ open_system('lane_system_sl')     % 3단계 통합: 입력 rgb·frameIn·dtIn·s
 - Simulink: `lane_cand_sl` 에 `C5_Retry` 블록 추가(⑤ 재탐색), `lane_std_sl` 의 상태 초기값(`Mem_Sc`)은 숫자 대신 `std_S0()` 를 불러 `std_cfg.m` 값을 따름. 공유본은 숫자로 넣음.
 - 영상: `camera_lane_selection/적용영상/make_applied_video.m` (이름 `날짜_시간_1|2`). 후보 캐시(`_cache/`, git 제외)는 `lane_perception.m`·`lane_cand.m` 내용(MD5)이 같으면 재사용 → state 만 고치면 약 20초, 후보 생성을 고치면 약 12분.
 - `lane_std_core.m` 의 머리말 일부("처음 2번 호출 동안 valid false", "2프레임 앞선 프레임", a0 20%·4 m 등)는 11-25 이전 문구가 남은 것이다. 실제 동작은 위 설정값(MinRun 1)이며, 2026-12-06 예행으로 첫 호출에서 `valid = 1` 을 확인했다.
-- **카메라 가정값 (`lane_cand.m` 의 `cfg`)**: 높이 H = 1.1 m (12-07, 이전 1.2 m), 피치 2.4°, 초점거리 fx 516.95 / fy 516.80, 주점 cx 331.56 / cy 191.54, BEV 범위 X 2.35~7 m · Y ±3 m · 0.02 m/px. 실차 ROS2 설정(`cam_height_m`, `cam_pitch_deg`)은 이 값과 다를 수 있으니 (카메라 본체·장착 높이 실측 기준) 맞춰서 쓴다.
+- **카메라 가정값 (`lane_cand.m` 의 `cfg`)**: 높이 H = 1.1 m (12-07, 이전 1.2 m), 피치 0.6° (12-08, 이전 2.4°), 초점거리 fx 516.95 / fy 516.80, 주점 cx 331.56 / cy 191.54, BEV 범위 X 2.35~7 m · Y ±3 m · 0.02 m/px. 실차 ROS2 설정(`cam_height_m`, `cam_pitch_deg`)은 이 값과 다를 수 있으니 (카메라 본체·장착 높이 실측 기준) 맞춰서 쓴다.
 - **난수**: RANSAC 난수는 (프레임 번호, 차선 번호)로 시드하는 고정 생성기다. 같은 입력이면 결과가 항상 같다. 인라이어 경계의 아주 작은 차이는 있을 수 있다.
 - **`-ffp-contract=off`**: ROS2 쪽 C++ 빌드에서 곱셈·덧셈 융합을 끄지 않으면 RANSAC 경계 프레임에서 후보가 달라질 수 있다 (ROS2 CMake 에 이미 적용됨).
 - RANSAC 단계에서 "행렬이 특이 행렬" 경고가 날 수 있다. 후보가 적은 프레임에서 정상적으로 나오며, 결과에는 영향이 없다.
@@ -102,6 +102,40 @@ open_system('lane_system_sl')     % 3단계 통합: 입력 rgb·frameIn·dtIn·s
 - `lane_infer_sl`, `lane_cand_sl`, `lane_std_sl` 3개 모델이 모두 열린다.
 - 표준데이터 `002502.png` 한 장으로 `lane_perception('prob')` → `lane_cand('run')` → `lane_std_core` 를 차례로 호출: 후보 2개, state `valid = 1`, 프레임 2502, 왼쪽 실제 검출(srcL 1), 폭 3.96 m. 같은 장을 `lane_perception(rgb, 2502)` 한 번에 호출해도 `valid = 1`, 후보 2개로 같다.
 - Simulink 시뮬레이션과 C++ 코드 생성은 이번에 다시 돌리지 않았다.
+
+## 5-0. 2026-12-08 판 반영 (분석 `camera_lane_selection/분석_20261208/`)
+
+| 항목 | 12-07 | 12-08 | 반영 파일 |
+|---|---|---|---|
+| 카메라 피치 | 2.4° | 0.6° | `lane_cand.m` (`lane_cand_sl`·공유본은 이 값을 그대로 씀) |
+| 약한 후보 문턱 WeakConf | 0.25 | 0.2 | `std_cfg.m` |
+| 추적 게이트 | 없음 | 직전 자기 선 예측과 평균 0.3 m 안이면 약한 후보(신뢰도 ≥ 0.12 · 길이 ≥ 1.5 m)도 받음 | `std_linconf.m` |
+| 각도 제한 | 없음 | X = 3 m 에서 12° 넘는 후보 버림 | `std_linconf.m`, `std_a3.m`(새로 추가) |
+| 차 밑 후보 | 받음 | \|Y(3 m)\| < 0.9 m 후보 버림 (추적 선은 예외) | `std_linconf.m` |
+| 가상선 하한 | 없음 | 가상선 \|a0\| < 0.9 m 이거나 반대편이면 반대편 실측 선과 대칭 위치로 | `std_fuse_state.m` |
+| 각도 변화 제한 · 유지 선 각도 검사 | — | 시험 후 끔 (`AngDiff` inf, `HoldAng` 0) | `std_cfg.m`, `std_linconf.m`, `std_fuse_state.m` |
+
+- `lane_std_sl.slx`: `A_LinConf` 블록 4개(S6_Recompute, S4_Replay/FrameProc1~3)에 입력 `S`(직전 상태)·`prevFr`(직전 프레임 번호)를 추가하고, 같은 블록의 `C_Ego` 와 같은 신호에 연결했다.
+- 공유본 `lane_system_share_sl.slx` 는 `build_lane_system_share_sl` 로 다시 만들었다 (코드 넣은 블록 61개).
+- **통합 모델 출력 7 → 11개 (lane_post 입력용)**: `lane_system_sl`·`lane_system_share_sl` 의 출력 8~11 에 P2 후보를 추가 (P3 로 가는 선에서 갈라짐, 출력 `frame` 과 같은 프레임). 1~7 순서는 그대로.
+
+  | # | 인자 | 크기 | 뜻 | 나오는 곳 |
+  |---|---|---|---|---|
+  | 1~7 | valid · frame · srcL · srcR · tl · tr · W | 1 · 1 · 1 · 1 · 1×4 · 1×4 · 1 | 확정 여부 · 프레임 · 출처 · 왼/오른 선 [a0 a1 a2 a3] · 차로 폭 | P3_LaneSTD |
+  | 8 | nCand | 1 | 후보 수 (0~8) | P2_LaneCand |
+  | 9 | candP | 8×4 | 후보별 [a0 a1 a2 a3] | P2_LaneCand |
+  | 10 | candXr | 8×2 | 후보별 보인 구간 [시작 끝] (m) | P2_LaneCand |
+  | 11 | candConf | 8×1 | 후보별 확신도 (nCand 행까지만 유효) | P2_LaneCand |
+
+| 비교 (2026-12-08, 출력 11개) | 결과 |
+|---|---|
+| `lane_system_sl` · 공유본(P1 만 `lane_perception` 으로 바꾼 복사본) vs m파일 (원본 RGB 100~119, 20장) | 두 모델 모두: frame 일치, src 전부 일치, 계수 차이 3.9e-14, 후보 4개 전부 일치(차이 1.7e-16) |
+
+| 비교 (2026-12-08) | 결과 |
+|---|---|
+| `lane_std_sl` vs `lane_std_core.m` (표준영상 후보 7301프레임, 최종 영상 `20261208_1821` CSV) | src 전부 일치, 계수 차이 최대 1.1e-12, W 7e-15 |
+| 공유본의 P3 만 떼어 같은 7301프레임 (std/·1_m파일 경로 없음) | src 전부 일치, 계수 차이 최대 1.1e-12 |
+| 공유본의 P2 만 떼어 원본 RGB 100~149 확률맵 50장 vs `lane_cand('run')` | 후보 수 전부 일치, 계수 차이 최대 2e-16 |
 
 ## 5-1. 확인한 내용 (2026-12-07, 시험판 반영 뒤)
 

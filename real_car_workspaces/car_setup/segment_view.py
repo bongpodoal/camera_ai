@@ -2,11 +2,11 @@
 """차선 구간 보기 (2026-12-02): 실행 기록 OUT 에서 선회 · 직선 · 차선 없음 구간을 N개씩 골라
 왼쪽(파랑)·오른쪽(주황) 차선을 그린 RGB 를 한 창(3행 x N열)에 동시에 재생하고, 입력·출력 값을 CSV 로 남긴다.
 
-사용:  python3 ~/car_setup/segment_view.py OUT [--rgb-dir DIR] [--cam-h 1.2] [--n 3] [--len 25] [--no-show]
+사용:  python3 ~/car_setup/segment_view.py OUT [--rgb-dir DIR] [--cam-h 1.1] [--n 3] [--len 25] [--no-show]
   OUT     : run_std_live/run_live/realtest 기록 폴더 (post.csv 필수, chip.csv·state.csv·cand.csv·can_tx.csv·candump*.log 있으면 씀)
             seg01/ 같은 구간 폴더면 그 폴더를 주거나, OUT 을 주면 post.csv 를 OUT 또는 OUT/seg*/ 에서 찾음
   --rgb-dir : 칩에 넣은 RGB 폴더 (기본 ~/Desktop/표준데이터_rgb_5fps_frames). 실시간 카메라 기록이면 OUT/cam 의 jpg 를 자동으로 씀
-  --cam-h / --cam-pitch : 차선을 영상에 그릴 때 카메라 높이 m · 피치 deg (차선 노드가 계산에 쓴 값과 같아야 함, 기본 1.2 · 2.4 = 차선 노드 기본값)
+  --cam-h / --cam-pitch : 차선을 영상에 그릴 때 카메라 높이 m · 피치 deg (차선 노드가 계산에 쓴 값과 같아야 함, 기본 1.1 · 0.6 = 차선 노드 기본값)
   창: q/ESC 끝 · 스페이스 멈춤 · ←/→ 한 장씩 (멈춤 중)
 결과 (기본 ~/Desktop/장연우/<OUT 이름>_구간보기/, --res 로 바꿈): 구간보기.avi · 구간보기.png · 구간_목록.csv · 전체_입출력.csv · 구간_입출력.csv (중앙·좌우 차선·신뢰도·0x320·AURIX 목표/실제 조향각)
   · 구간_프레임값.csv (단계별 전체 열) · 입출력_정의.csv
@@ -22,7 +22,7 @@ import cv2
 
 ST = {0: 'X', 1: 'H', 2: 'L', 3: 'V_H', 4: 'V_L'}
 STATUS = {1: 'Good', 2: 'Normal', 3: 'Bad'}
-CAM = dict(fx=516.9537, fy=516.8018, cx=331.5627, cy=191.5408, H=1.2, pitch=math.radians(2.4))  # 차선 노드·화면 노드와 같은 내부 파라미터
+CAM = dict(fx=516.9537, fy=516.8018, cx=331.5627, cy=191.5408, H=1.1, pitch=math.radians(0.6))  # 차선 노드·화면 노드와 같은 내부 파라미터 (2026-12-08 1.2 · 2.4 → 1.1 · 0.6)
 COL_L, COL_R = (255, 140, 0), (0, 140, 255)   # BGR 파랑 · 주황
 CATS = [('turn', '선회'), ('straight', '직선'), ('nolane', '차선 없음')]
 
@@ -147,8 +147,8 @@ def main():
     ap.add_argument('--res', default=None, help='결과 폴더 (기본 ~/Desktop/장연우/<OUT 이름>_구간보기)')
     a = ap.parse_args()
     out = os.path.abspath(a.out)
-    # 카메라 높이: 인자 > 구간 params.txt CAM_HEIGHT > 기본 1.2
-    h, pit = 1.2, 2.4
+    # 카메라 높이: 인자 > 구간 params.txt CAM_HEIGHT > 기본 1.1 (2026-12-08 이전 1.2 · 2.4)
+    h, pit = 1.1, 0.6
     for pf in glob.glob(os.path.join(out, 'seg*/params.txt')) + glob.glob(os.path.join(out, 'params.txt')):
         for tok in open(pf).read().split():
             if tok.startswith('CAM_HEIGHT='): h = float(tok.split('=')[1])

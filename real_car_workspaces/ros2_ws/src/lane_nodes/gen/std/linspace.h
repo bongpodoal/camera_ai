@@ -5,7 +5,7 @@
 // File: linspace.h
 //
 // MATLAB Coder version            : 26.1
-// C/C++ source code generated on  : 2026-11-26 20:36:32
+// C/C++ source code generated on  : 2026-12-08 20:49:44
 //
 
 #ifndef LINSPACE_H
@@ -18,13 +18,13 @@
 
 // Function Declarations
 namespace coder {
-void b_linspace(double d1, double d2, double y[30]);
+void b_linspace(double d1, double d2, double y[12]);
 
-void c_linspace(double d1, double d2, double y[12]);
+void c_linspace(double d1, double d2, double y[20]);
 
 void d_linspace(double d1, double d2, double y[10]);
 
-void linspace(double d1, double d2, double y[20]);
+void linspace(double d1, double d2, double y[30]);
 
 } // namespace coder
 

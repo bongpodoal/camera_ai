@@ -4,8 +4,8 @@
 // government, commercial, or other organizational use.
 // File: lane_std_core.cpp
 //
-// MATLAB Coder version            : 26.2
-// C/C++ source code generated on  : 06-Dec-2026 21:22:50
+// MATLAB Coder version            : 26.1
+// C/C++ source code generated on  : 2026-12-08 20:49:44
 //
 
 // Include Files
@@ -19,11 +19,9 @@
 #include "nnz.h"
 #include "polyfit.h"
 #include "rt_nonfinite.h"
-#include "sort.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <emmintrin.h>
 
 // Type Definitions
 struct struct_T {
@@ -73,6 +71,7 @@ struct c_struct_T {
 struct d_struct_T {
   b_struct_T Sc;
   double prevFr;
+  double qn;
   c_struct_T Q[3];
   double hn;
   double hf[8];
@@ -115,12 +114,12 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
                        double l_p[4], double l_xr[2], double &l_conf,
                        double &l_id);
 
-static double pick_axis_(const struct_T C[8], double n, double Wref,
-                         boolean_T useW, double &j, double &side);
+static double pick_axis_(const struct_T C[8], double n, double &j,
+                         double &side);
 
 static double pick_nearest_(const struct_T C[8], double n,
                             const double path_p[4], boolean_T havePred,
-                            double Wref, boolean_T useW, double &iR);
+                            double &iR);
 
 static double range_(struct_T &FL, struct_T &FR, double &sL, double &sR,
                      const struct_T &pL, const struct_T &pR, double c0L,
@@ -134,9 +133,7 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
 
 static double vgate_(struct_T &V, const struct_T &R, boolean_T on);
 
-static double wupd_(double Wm, double Wh[20], double &nW, const double CL_xr[2],
-                    double CL_conf, const double CR_xr[2], double CR_conf,
-                    boolean_T Sv, double Wprev);
+static void wupd_(double &W, double Wm, double Wh[20], double &nW);
 
 // Function Definitions
 //
@@ -164,7 +161,7 @@ static void S0_(b_struct_T &S)
   S.R.xr[1] = 0.0;
   S.R.conf = 0.0;
   S.R.id = 0.0;
-  S.W = 3.5;
+  S.W = 3.0;
   S.coast = 0.0;
   S.conf = 0.0;
   S.vL = false;
@@ -224,7 +221,7 @@ static double a0gate_(struct_T &F, double &src, boolean_T P_v,
   double n;
   n = 0.0;
   if (P_v && (!fake || !(F.conf >= 0.25) || !(F.xr[1] - F.xr[0] >= 3.0)) &&
-      (std::abs(F.p[0] - P_p[0]) >= 0.5) && (n0 < 10.0)) {
+      (std::abs(F.p[0] - P_p[0]) >= 1.0E+6) && (n0 < 10.0)) {
     //  (12-06 수정 2) 기존 선이 가상선에서 이어진 것이면 강한 실측 후보는 제한
     //  없이 받음
     F.v = true;
@@ -260,8 +257,6 @@ static boolean_T center_(const double L_p[4], const double L_xr[2],
                          const double R_xr[2], double R_conf, double c_p[4],
                          double c_xr[2], double &c_conf, double &c_id)
 {
-  double b_L_p[30];
-  double b_X[30];
   double X[12];
   double xr_idx_0;
   double xr_idx_1;
@@ -282,7 +277,7 @@ static boolean_T center_(const double L_p[4], const double L_xr[2],
   ok = (xr_idx_1 - xr_idx_0 >= 1.5);
   std::memset(&X[0], 0, 12U * sizeof(double));
   if (ok) {
-    coder::c_linspace(xr_idx_0, xr_idx_1, X);
+    coder::b_linspace(xr_idx_0, xr_idx_1, X);
   }
   xr_idx_0 = X[0];
   xr_idx_1 = X[11];
@@ -303,13 +298,15 @@ static boolean_T center_(const double L_p[4], const double L_xr[2],
     guard1 = true;
   }
   if (guard1) {
+    double b_L_p[30];
+    double b_X[30];
     double d;
     double d1;
     double d2;
     double d3;
     double d4;
     double d5;
-    coder::b_linspace(xr_idx_0, xr_idx_1, b_X);
+    coder::linspace(xr_idx_0, xr_idx_1, b_X);
     c_v = true;
     //  ================================================================ 곡선
     //  도우미
@@ -321,32 +318,12 @@ static boolean_T center_(const double L_p[4], const double L_xr[2],
     d3 = R_p[1];
     d4 = R_p[2];
     d5 = R_p[3];
-    for (int i{0}; i <= 28; i += 2) {
-      __m128d r;
-      r = _mm_loadu_pd(&b_X[i]);
-      _mm_storeu_pd(
-          &b_L_p[i],
-          _mm_div_pd(
-              _mm_add_pd(
-                  _mm_add_pd(
-                      _mm_set1_pd(xr_idx_0),
-                      _mm_mul_pd(
-                          r, _mm_add_pd(
-                                 _mm_set1_pd(xr_idx_1),
-                                 _mm_mul_pd(
-                                     r, _mm_add_pd(
-                                            _mm_set1_pd(d),
-                                            _mm_mul_pd(r, _mm_set1_pd(d1))))))),
-                  _mm_add_pd(
-                      _mm_set1_pd(d2),
-                      _mm_mul_pd(
-                          r, _mm_add_pd(
-                                 _mm_set1_pd(d3),
-                                 _mm_mul_pd(
-                                     r, _mm_add_pd(_mm_set1_pd(d4),
-                                                   _mm_mul_pd(r, _mm_set1_pd(
-                                                                     d5)))))))),
-              _mm_set1_pd(2.0)));
+    for (int i{0}; i < 30; i++) {
+      double d6;
+      d6 = b_X[i];
+      b_L_p[i] = ((xr_idx_0 + d6 * (xr_idx_1 + d6 * (d + d6 * d1))) +
+                  (d2 + d6 * (d3 + d6 * (d4 + d6 * d5)))) /
+                 2.0;
     }
     double c[4];
     coder::b_polyfit(b_X, b_L_p, c);
@@ -370,15 +347,15 @@ static boolean_T center_(const double L_p[4], const double L_xr[2],
 static boolean_T common_(const double a_xr[2], const double b_xr[2],
                          double X[12])
 {
-  double xr_idx_0;
-  double xr_idx_1;
+  double d;
+  double d1;
   boolean_T ok;
-  xr_idx_0 = std::fmax(a_xr[0], b_xr[0]);
-  xr_idx_1 = std::fmin(a_xr[1], b_xr[1]);
-  ok = (xr_idx_1 - xr_idx_0 >= 1.5);
+  d = std::fmax(a_xr[0], b_xr[0]);
+  d1 = std::fmin(a_xr[1], b_xr[1]);
+  ok = (d1 - d >= 1.5);
   std::memset(&X[0], 0, 12U * sizeof(double));
   if (ok) {
-    coder::c_linspace(xr_idx_0, xr_idx_1, X);
+    coder::b_linspace(d, d1, X);
   }
   return ok;
 }
@@ -395,111 +372,63 @@ static boolean_T common_(const double a_xr[2], const double b_xr[2],
 static double fuse_(struct_T &M, boolean_T P_v, const double P_p[4],
                     const double P_xr[2])
 {
-  double a[30];
-  double b_X[30];
-  double X[12];
-  double y[12];
-  double dv[2];
-  double dv1[2];
   double fused;
   fused = 0.0;
   if (P_v) {
-    __m128d r;
     double b_M;
+    double b_d;
     double c_M;
     double d;
     double d1;
     double d2;
+    double d3;
     double d_M;
-    double xr_idx_0;
-    double xr_idx_1;
-    xr_idx_0 = std::fmax(M.xr[0], P_xr[0]);
-    xr_idx_1 = std::fmin(M.xr[1], P_xr[1]);
-    if (xr_idx_1 - xr_idx_0 >= 1.5) {
-      coder::c_linspace(xr_idx_0, xr_idx_1, X);
+    double e_M;
+    if (std::fmin(M.xr[1], P_xr[1]) - std::fmax(M.xr[0], P_xr[0]) >= 1.5) {
+      double X[12];
+      double y[12];
+      coder::b_linspace(std::fmax(M.xr[0], P_xr[0]),
+                        std::fmin(M.xr[1], P_xr[1]), X);
       //  ================================================================ 곡선
       //  도우미
-      xr_idx_0 = M.p[0];
-      xr_idx_1 = M.p[1];
-      b_M = M.p[2];
-      c_M = M.p[3];
-      d_M = P_p[0];
-      d = P_p[1];
-      d1 = P_p[2];
-      d2 = P_p[3];
-      for (int k{0}; k <= 10; k += 2) {
-        r = _mm_loadu_pd(&X[k]);
-        r = _mm_sub_pd(
-            _mm_add_pd(
-                _mm_set1_pd(xr_idx_0),
-                _mm_mul_pd(
-                    r,
-                    _mm_add_pd(
-                        _mm_set1_pd(xr_idx_1),
-                        _mm_mul_pd(
-                            r, _mm_add_pd(_mm_set1_pd(b_M),
-                                          _mm_mul_pd(r, _mm_set1_pd(c_M))))))),
-            _mm_add_pd(
-                _mm_set1_pd(d_M),
-                _mm_mul_pd(
-                    r,
-                    _mm_add_pd(
-                        _mm_set1_pd(d),
-                        _mm_mul_pd(
-                            r, _mm_add_pd(_mm_set1_pd(d1),
-                                          _mm_mul_pd(r, _mm_set1_pd(d2))))))));
-        _mm_storeu_pd(&X[k], r);
-        _mm_storeu_pd(&dv[0], r);
-        dv1[0] = std::abs(dv[0]);
-        dv1[1] = std::abs(dv[1]);
-        _mm_storeu_pd(&y[k], _mm_loadu_pd(&dv1[0]));
-      }
-      xr_idx_0 = coder::b_mean(y);
-    } else {
-      xr_idx_0 = rtNaN;
-    }
-    if (!std::isnan(xr_idx_0) && !(xr_idx_0 > 0.6)) {
-      xr_idx_0 = std::fmin(0.95, std::fmax(0.3, 0.7 * (M.conf + 0.5)));
-      coder::b_linspace(M.xr[0], M.xr[1], b_X);
-      //  ================================================================ 곡선
-      //  도우미
-      xr_idx_1 = M.p[0];
-      b_M = M.p[1];
-      c_M = M.p[2];
-      d_M = M.p[3];
-      d = P_p[0];
+      b_M = M.p[0];
+      c_M = M.p[1];
+      d_M = M.p[2];
+      e_M = M.p[3];
+      b_d = P_p[0];
       d1 = P_p[1];
       d2 = P_p[2];
-      fused = P_p[3];
-      for (int k{0}; k <= 28; k += 2) {
-        r = _mm_loadu_pd(&b_X[k]);
-        _mm_storeu_pd(
-            &a[k],
-            _mm_add_pd(
-                _mm_mul_pd(
-                    _mm_set1_pd(xr_idx_0),
-                    _mm_add_pd(
-                        _mm_set1_pd(xr_idx_1),
-                        _mm_mul_pd(
-                            r,
-                            _mm_add_pd(
-                                _mm_set1_pd(b_M),
-                                _mm_mul_pd(
-                                    r, _mm_add_pd(_mm_set1_pd(c_M),
-                                                  _mm_mul_pd(r, _mm_set1_pd(
-                                                                    d_M)))))))),
-                _mm_mul_pd(
-                    _mm_set1_pd(1.0 - xr_idx_0),
-                    _mm_add_pd(
-                        _mm_set1_pd(d),
-                        _mm_mul_pd(
-                            r, _mm_add_pd(
-                                   _mm_set1_pd(d1),
-                                   _mm_mul_pd(
-                                       r, _mm_add_pd(
-                                              _mm_set1_pd(d2),
-                                              _mm_mul_pd(r, _mm_set1_pd(
-                                                                fused))))))))));
+      d3 = P_p[3];
+      for (int k{0}; k < 12; k++) {
+        d = X[k];
+        d = (b_M + d * (c_M + d * (d_M + d * e_M))) -
+            (b_d + d * (d1 + d * (d2 + d * d3)));
+        X[k] = d;
+        y[k] = std::abs(d);
+      }
+      d = coder::mean(y);
+    } else {
+      d = rtNaN;
+    }
+    if (!std::isnan(d) && !(d > 0.6)) {
+      double a[30];
+      double b_X[30];
+      d = std::fmin(0.95, std::fmax(0.3, 0.7 * (M.conf + 0.5)));
+      coder::linspace(M.xr[0], M.xr[1], b_X);
+      //  ================================================================ 곡선
+      //  도우미
+      b_M = M.p[0];
+      c_M = M.p[1];
+      d_M = M.p[2];
+      e_M = M.p[3];
+      b_d = P_p[0];
+      d1 = P_p[1];
+      d2 = P_p[2];
+      d3 = P_p[3];
+      for (int k{0}; k < 30; k++) {
+        fused = b_X[k];
+        a[k] = d * (b_M + fused * (c_M + fused * (d_M + fused * e_M))) +
+               (1.0 - d) * (b_d + fused * (d1 + fused * (d2 + fused * d3)));
       }
       double c[4];
       coder::b_polyfit(b_X, a, c);
@@ -534,7 +463,6 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
                        double l_p[4], double l_xr[2], double &l_conf,
                        double &l_id)
 {
-  double b_Q[120];
   double Q[60];
   double X[30];
   double c;
@@ -557,7 +485,7 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
   l_xr[1] = 0.0;
   l_conf = 0.0;
   l_id = 0.0;
-  coder::b_linspace(l0_xr[0], l0_xr[1], X);
+  coder::linspace(l0_xr[0], l0_xr[1], X);
   //  ================================================================ 곡선
   //  도우미
   c = std::cos(-dpsi);
@@ -585,7 +513,7 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
     k[j] = (d5 >= 0.3);
   }
   if (coder::intnnz(k) >= 6) {
-    double y[30];
+    double dv[120];
     s = rtInf;
     hi = rtMinusInf;
     for (int j{0}; j < 30; j++) {
@@ -597,23 +525,22 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
       }
       X[j] = l_v;
       c = Q[j << 1];
-      b_Q[j] = rt_powd_snf(c, 3.0);
-      b_Q[j + 30] = c * c;
-      b_Q[j + 60] = c;
-      b_Q[j + 90] = 1.0;
+      dv[j] = rt_powd_snf(c, 3.0);
+      dv[j + 30] = c * c;
+      dv[j + 60] = c;
+      dv[j + 90] = 1.0;
     }
     for (int j{0}; j < 4; j++) {
-      for (int i{0}; i <= 28; i += 2) {
+      for (int i{0}; i < 30; i++) {
         X_tmp = i + 30 * j;
-        _mm_storeu_pd(&b_Q[X_tmp], _mm_mul_pd(_mm_loadu_pd(&b_Q[X_tmp]),
-                                              _mm_loadu_pd(&X[i])));
+        dv[X_tmp] *= X[i];
       }
     }
     for (int j{0}; j < 30; j++) {
-      y[j] = X[j] * Q[(j << 1) + 1];
+      X[j] = Q[(j << 1) + 1] * static_cast<double>(k[j]);
     }
     double cc[4];
-    coder::mldivide(b_Q, y, cc);
+    coder::mldivide(dv, X, cc);
     //  마스크된 행은 0 → 선택된 점만의 3차 최소제곱 (polyfit 과 같은 해)
     l_v = true;
     l_p[0] = cc[3];
@@ -632,14 +559,11 @@ static boolean_T move_(const double l0_p[4], const double l0_xr[2],
 //
 // Arguments    : const struct_T C[8]
 //                double n
-//                double Wref
-//                boolean_T useW
 //                double &j
 //                double &side
 // Return Type  : double
 //
-static double pick_axis_(const struct_T C[8], double n, double Wref,
-                         boolean_T useW, double &j, double &side)
+static double pick_axis_(const struct_T C[8], double n, double &j, double &side)
 {
   double k;
   //  ================================================================ 선택
@@ -698,12 +622,11 @@ static double pick_axis_(const struct_T C[8], double n, double Wref,
         }
         if ((best == -sa) && (std::abs(d) <= 5.0)) {
           d = std::abs(d - k);
-          if ((d >= 2.0) && (d <= 5.0) &&
-              (!useW || (std::abs(d - Wref) <= 0.6)) && (d < bd)) {
+          if ((d >= 2.0) && (d < bd)) {
             bd = d;
             b = static_cast<unsigned int>(i) + 1U;
           }
-          //  (12-06 v2 방안 6) 학습한 폭과 WTol 넘게 다른 짝은 안 씀
+          //  [시험] 간격 상한(WidthMax)·기억 폭 차이(WTol) 조건 제거
         }
       }
       if (b == 0U) {
@@ -732,16 +655,13 @@ static double pick_axis_(const struct_T C[8], double n, double Wref,
 //                double n
 //                const double path_p[4]
 //                boolean_T havePred
-//                double Wref
-//                boolean_T useW
 //                double &iR
 // Return Type  : double
 //
 static double pick_nearest_(const struct_T C[8], double n,
                             const double path_p[4], boolean_T havePred,
-                            double Wref, boolean_T useW, double &iR)
+                            double &iR)
 {
-  double X[10];
   double iL;
   iL = 0.0;
   iR = 0.0;
@@ -769,6 +689,7 @@ static double pick_nearest_(const struct_T C[8], double n,
     d2 = path_p[2];
     d3 = path_p[3];
     for (int i{0}; i < b_i; i++) {
+      double X[10];
       coder::d_linspace(C[i].xr[0], C[i].xr[1], X);
       //  ================================================================ 곡선
       //  도우미
@@ -776,32 +697,14 @@ static double pick_nearest_(const struct_T C[8], double n,
       d4 = C[i].p[1];
       d5 = C[i].p[2];
       bd = C[i].p[3];
-      for (int i1{0}; i1 <= 8; i1 += 2) {
-        __m128d r;
-        r = _mm_loadu_pd(&X[i1]);
-        _mm_storeu_pd(
-            &X[i1],
-            _mm_sub_pd(
-                _mm_add_pd(
-                    _mm_set1_pd(b_d),
-                    _mm_mul_pd(
-                        r, _mm_add_pd(
-                               _mm_set1_pd(d4),
-                               _mm_mul_pd(
-                                   r, _mm_add_pd(
-                                          _mm_set1_pd(d5),
-                                          _mm_mul_pd(r, _mm_set1_pd(bd))))))),
-                _mm_add_pd(
-                    _mm_set1_pd(d),
-                    _mm_mul_pd(
-                        r, _mm_add_pd(
-                               _mm_set1_pd(d1),
-                               _mm_mul_pd(
-                                   r, _mm_add_pd(
-                                          _mm_set1_pd(d2),
-                                          _mm_mul_pd(r, _mm_set1_pd(d3)))))))));
+      for (int i1{0}; i1 < 10; i1++) {
+        double d6;
+        d6 = X[i1];
+        d6 = (b_d + d6 * (d4 + d6 * (d5 + d6 * bd))) -
+             (d + d6 * (d1 + d6 * (d2 + d6 * d3)));
+        X[i1] = d6;
       }
-      b_d = coder::mean(X);
+      b_d = coder::b_mean(X);
       rel[i] = b_d;
       if (havePred && !(std::abs(b_d) <= 5.0)) {
         b_d = rtNaN;
@@ -839,12 +742,11 @@ static double pick_nearest_(const struct_T C[8], double n,
           }
           if (b_d == -d4) {
             b_d = std::abs(rel[i] - d5);
-            if ((b_d >= 2.0) && (b_d <= 5.0) &&
-                (!useW || (std::abs(b_d - Wref) <= 0.6)) && (b_d < bd)) {
+            if ((b_d >= 2.0) && (b_d < bd)) {
               bd = b_d;
               b = static_cast<unsigned int>(i) + 1U;
             }
-            //  (12-06 v2 방안 6) 학습한 폭과 WTol 넘게 다른 짝은 안 씀
+            //  [시험] 간격 상한(WidthMax)·기억 폭 차이(WTol) 조건 제거
           }
         }
       }
@@ -886,14 +788,16 @@ static double range_(struct_T &FL, struct_T &FR, double &sL, double &sR,
   boolean_T oR;
   boolean_T wL;
   boolean_T wR;
-  if (((sL == 1.0) || (sL == 2.0)) && (!(FL.p[0] > 0.0) || !(FL.p[0] < 3.0))) {
+  if (((sL == 1.0) || (sL == 2.0)) &&
+      (!(FL.p[0] > 0.0) || !(FL.p[0] < 1.0E+6))) {
     wR = true;
   } else {
     wR = false;
   }
   //    RangeHold 프레임 동안 대기: 이전 선 유지 → 없으면 반대쪽 정상 실측에서
   //    가상선 → 그것도 없으면 출력 없음.
-  if (((sR == 1.0) || (sR == 2.0)) && (!(FR.p[0] < 0.0) || !(FR.p[0] > -3.0))) {
+  if (((sR == 1.0) || (sR == 2.0)) &&
+      (!(FR.p[0] < 0.0) || !(FR.p[0] > -1.0E+6))) {
     oR = true;
   } else {
     oR = false;
@@ -1036,11 +940,11 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
   struct_T gR;
   struct_T pC;
   double Whk[20];
-  double X[12];
   double path_p[4];
   double W;
   double Wk;
-  double bN1;
+  double cL1;
+  double cR1;
   double coast;
   double conf;
   double dx;
@@ -1048,7 +952,6 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
   double g0R;
   double iL;
   double iR;
-  double kR1;
   double nF;
   double nW;
   double nWk;
@@ -1061,7 +964,6 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
   boolean_T havePred;
   boolean_T pL_v;
   boolean_T pR_v;
-  boolean_T useW;
   boolean_T vOn;
   //  ================================================================ 한 프레임
   //  선정 (select_ 와 같음: nearest · AxisSingle · virtual 'prev')
@@ -1205,7 +1107,6 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
   //  (12-06 v2 방안 4) a0 유지 횟수를 후보 없는 프레임에서 0 으로 되돌리지 않음
   std::copy(&S.Wh[0], &S.Wh[20], &Whk[0]);
   nW = S.nW;
-  useW = (S.nW >= 5.0);
   //  (12-06 v2 방안 5·6) 폭 기록
   if (S.v && S.fL) {
     fL0 = true;
@@ -1222,8 +1123,9 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
   nF = S.nF + 1.0;
   vOn = (S.nF + 1.0 > 50.0);
   //  가상선 조건: 처음 GateWarm 프레임은 검사 안 함
-  iR = pick_nearest_(Cl, nC, path_p, havePred, S.W, useW, iL);
+  iR = pick_nearest_(Cl, nC, path_p, havePred, iL);
   if (iR > 0.0) {
+    double X[12];
     res.L = Cl[static_cast<int>(iR) - 1];
     Wk = fuse_(res.L, pC.v, pC.p, pC.xr);
     res.R = Cl[static_cast<int>(iL) - 1];
@@ -1234,8 +1136,8 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     srcR = nWk + 1.0;
     g0R = a0gate_(res.R, srcR, pR_v, b_expl_temp.p, b_expl_temp.xr, pR_conf,
                   g0R, fR0);
-    useW = common_(res.L.xr, res.R.xr, X);
-    if (useW && ((srcL == 1.0) || (srcL == 2.0)) &&
+    vOn = common_(res.L.xr, res.R.xr, X);
+    if (vOn && ((srcL == 1.0) || (srcL == 2.0)) &&
         ((srcR == 1.0) || (srcR == 2.0))) {
       double d;
       double d1;
@@ -1244,47 +1146,27 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
       Wk = res.L.p[0];
       nWk = res.L.p[1];
       dx = res.L.p[2];
-      kR1 = res.L.p[3];
-      bN1 = res.R.p[0];
+      cR1 = res.L.p[3];
+      cL1 = res.R.p[0];
       conf = res.R.p[1];
       d = res.R.p[2];
       d1 = res.R.p[3];
-      for (int i{0}; i <= 10; i += 2) {
-        __m128d r;
-        r = _mm_loadu_pd(&X[i]);
-        _mm_storeu_pd(
-            &X[i],
-            _mm_sub_pd(
-                _mm_add_pd(
-                    _mm_set1_pd(Wk),
-                    _mm_mul_pd(
-                        r, _mm_add_pd(
-                               _mm_set1_pd(nWk),
-                               _mm_mul_pd(
-                                   r, _mm_add_pd(
-                                          _mm_set1_pd(dx),
-                                          _mm_mul_pd(r, _mm_set1_pd(kR1))))))),
-                _mm_add_pd(
-                    _mm_set1_pd(bN1),
-                    _mm_mul_pd(
-                        r, _mm_add_pd(
-                               _mm_set1_pd(conf),
-                               _mm_mul_pd(
-                                   r, _mm_add_pd(
-                                          _mm_set1_pd(d),
-                                          _mm_mul_pd(r, _mm_set1_pd(d1)))))))));
+      for (int i{0}; i < 12; i++) {
+        double d2;
+        d2 = X[i];
+        d2 = (Wk + d2 * (nWk + d2 * (dx + d2 * cR1))) -
+             (cL1 + d2 * (conf + d2 * (d + d2 * d1)));
+        X[i] = d2;
       }
-      W = wupd_(coder::b_mean(X), Whk, nW, Cl[static_cast<int>(iR) - 1].xr,
-                Cl[static_cast<int>(iR) - 1].conf,
-                Cl[static_cast<int>(iL) - 1].xr,
-                Cl[static_cast<int>(iL) - 1].conf, S.v, S.W);
+      wupd_(W, coder::mean(X), Whk, nW);
     }
     conf = (Cl[static_cast<int>(iR) - 1].conf +
             Cl[static_cast<int>(iL) - 1].conf) /
            2.0;
   } else {
-    iR = pick_axis_(Cl, nC, S.W, useW, nWk, Wk);
+    iR = pick_axis_(Cl, nC, nWk, Wk);
     if (nWk > 0.0) {
+      double X[12];
       if (Wk > 0.0) {
         iL = iR;
         iR = nWk;
@@ -1311,44 +1193,19 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
         Wk = res.L.p[0];
         nWk = res.L.p[1];
         dx = res.L.p[2];
-        kR1 = res.L.p[3];
-        bN1 = res.R.p[0];
+        cR1 = res.L.p[3];
+        cL1 = res.R.p[0];
         conf = res.R.p[1];
         d = res.R.p[2];
         d1 = res.R.p[3];
-        for (int i{0}; i <= 10; i += 2) {
-          __m128d r;
-          r = _mm_loadu_pd(&X[i]);
-          _mm_storeu_pd(
-              &X[i],
-              _mm_sub_pd(
-                  _mm_add_pd(
-                      _mm_set1_pd(Wk),
-                      _mm_mul_pd(
-                          r, _mm_add_pd(
-                                 _mm_set1_pd(nWk),
-                                 _mm_mul_pd(
-                                     r, _mm_add_pd(_mm_set1_pd(dx),
-                                                   _mm_mul_pd(r, _mm_set1_pd(
-                                                                     kR1))))))),
-                  _mm_add_pd(
-                      _mm_set1_pd(bN1),
-                      _mm_mul_pd(
-                          r,
-                          _mm_add_pd(
-                              _mm_set1_pd(conf),
-                              _mm_mul_pd(
-                                  r, _mm_add_pd(
-                                         _mm_set1_pd(d),
-                                         _mm_mul_pd(r, _mm_set1_pd(d1)))))))));
+        for (int i{0}; i < 12; i++) {
+          double d2;
+          d2 = X[i];
+          d2 = (Wk + d2 * (nWk + d2 * (dx + d2 * cR1))) -
+               (cL1 + d2 * (conf + d2 * (d + d2 * d1)));
+          X[i] = d2;
         }
-        Wk = coder::b_mean(X);
-        if ((Wk >= 2.5) && (Wk <= 5.0)) {
-          W = wupd_(Wk, Whk, nW, Cl[static_cast<int>(iL) - 1].xr,
-                    Cl[static_cast<int>(iL) - 1].conf,
-                    Cl[static_cast<int>(iR) - 1].xr,
-                    Cl[static_cast<int>(iR) - 1].conf, S.v, S.W);
-        }
+        wupd_(W, coder::mean(X), Whk, nW);
       }
       conf = (Cl[static_cast<int>(iL) - 1].conf +
               Cl[static_cast<int>(iR) - 1].conf) /
@@ -1370,6 +1227,12 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
           havePred = false;
         }
         srcR = vgate_(res.R, S.mR, havePred);
+        if ((srcR == 3.0) && S.mR.v && res.R.v) {
+          res.R.p[1] = S.mR.p[1];
+          res.R.p[2] = S.mR.p[2];
+          res.R.p[3] = S.mR.p[3];
+        }
+        //  [시험 방안 2] 가상선 모양 = 마지막 실측 자기 선
         if (pR_v && (S.kR < 5.0)) {
           res.R.v = true;
           res.R.p[0] = b_expl_temp.p[0];
@@ -1400,6 +1263,12 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
           havePred = false;
         }
         srcL = vgate_(res.L, S.mL, havePred);
+        if ((srcL == 3.0) && S.mL.v && res.L.v) {
+          res.L.p[1] = S.mL.p[1];
+          res.L.p[2] = S.mL.p[2];
+          res.L.p[3] = S.mL.p[3];
+        }
+        //  [시험 방안 2]
         if (pL_v && (S.kL < 5.0)) {
           res.L.v = true;
           res.L.p[0] = expl_temp.p[0];
@@ -1427,61 +1296,144 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     }
   }
   //  출력이 없어 상태가 비워져도 범위 밖 연속 수는 이어감
+  pC = res.L;
+  gR = res.R;
   expl_temp.id = 0.0;
   expl_temp.conf = pL_conf;
   expl_temp.v = pL_v;
   b_expl_temp.id = 0.0;
   b_expl_temp.conf = pR_conf;
   b_expl_temp.v = pR_v;
-  nWk = range_(res.L, res.R, srcL, srcR, expl_temp, b_expl_temp, S.cL, S.cR,
-               S.W, Wk);
+  cL1 =
+      range_(pC, gR, srcL, srcR, expl_temp, b_expl_temp, S.cL, S.cR, S.W, cR1);
+  res.L = pC;
+  res.R = gR;
+  if ((srcL == 4.0) && fL0) {
+    srcL = 3.0;
+  }
+  //  [시험 12-07] 가상선에서 이어진 선은 추정(실선)으로 유지하지 않고 계속
+  //  가상선(점선)으로
+  if ((srcR == 4.0) && fR0) {
+    srcR = 3.0;
+  }
   //  a0 범위 검사(11-25)
-  if ((srcL == 4.0) && ((srcR == 1.0) || (srcR == 2.0)) && res.L.v && res.R.v) {
+  if (((srcL == 1.0) || (srcL == 2.0)) && ((srcR == 1.0) || (srcR == 2.0)) &&
+      pC.v && gR.v) {
+    //  (12-08 v2) X = 3 m 각도(도)
+    Wk = 57.29577951308232 *
+         std::atan((pC.p[1] + 2.0 * pC.p[2] * 4.5) + 3.0 * pC.p[3] * 20.25);
+    //  (12-08 v2) X = 3 m 각도(도)
+    dx = 57.29577951308232 *
+         std::atan((gR.p[1] + 2.0 * gR.p[2] * 4.5) + 3.0 * gR.p[3] * 20.25);
+    if (std::abs(Wk - dx) > 15.0) {
+      //  [시험 12-07] 좌우 평행 검사: X=4.5 m 각도 차 > 15도면 직전 자기 선과
+      //  더 달라진 쪽을 버리고 반대편 평행 가상선으로
+      nWk = std::abs(Wk);
+      if (pL_v) {
+        //  (12-08 v2) X = 3 m 각도(도)
+        nWk = std::abs(
+            Wk - 57.29577951308232 *
+                     std::atan((expl_temp.p[1] + 2.0 * expl_temp.p[2] * 4.5) +
+                               3.0 * expl_temp.p[3] * 20.25));
+      }
+      Wk = std::abs(dx);
+      if (pR_v) {
+        //  (12-08 v2) X = 3 m 각도(도)
+        Wk = std::abs(dx - 57.29577951308232 *
+                               std::atan((b_expl_temp.p[1] +
+                                          2.0 * b_expl_temp.p[2] * 4.5) +
+                                         3.0 * b_expl_temp.p[3] * 20.25));
+      }
+      if (Wk >= nWk) {
+        pC.p[0] -= S.W;
+        pC.id = 0.0;
+        res.R = pC;
+        srcR = 3.0;
+      } else {
+        gR.p[0] += S.W;
+        gR.id = 0.0;
+        res.L = gR;
+        srcL = 3.0;
+      }
+      W = S.W;
+      std::copy(&S.Wh[0], &S.Wh[20], &Whk[0]);
+      nW = S.nW;
+      //  이 프레임의 폭 측정은 무효
+    }
+  }
+  //  [시험 방안 2] 평행 규칙 끔: 추정 선도 자기 모양 유지   % (12-06 v2 평행)
+  //  옛 선·유지 선을 써도 위치(a0)만 그 선, 기울기·곡률은 반대쪽 실측 선 → 평행
+  //  [시험 방안 2] 평행 규칙 끔
+  //  [시험 12-07] 가상선 a0 이동 제한(VRate) 끔: 가상선은 반대편 선의 완전한
+  //  평행 이동
+  if ((srcL == 3.0) && res.L.v && res.R.v && (srcR != 3.0) && (srcR != 0.0)) {
+    res.L.p[0] = res.R.p[0] + S.W;
     res.L.p[1] = res.R.p[1];
     res.L.p[2] = res.R.p[2];
     res.L.p[3] = res.R.p[3];
   }
-  //  (12-06 v2 평행) 옛 선·유지 선을 써도 위치(a0)만 그 선, 기울기·곡률은
-  //  반대쪽 실측 선 → 평행
-  if ((srcR == 4.0) && ((srcL == 1.0) || (srcL == 2.0)) && res.L.v && res.R.v) {
+  //  [시험 12-07] 가상선 = 반대편 실선(실측·추정)의 완전한 평행 이동: a0 =
+  //  반대편 a0 ± 기억 폭 W, a1~a3 = 반대편, 무조건 (a1 만 맞추면 a1·a2 보상
+  //  때문에 흔들림)
+  if ((srcR == 3.0) && res.L.v && res.R.v && (srcL != 3.0) && (srcL != 0.0)) {
+    res.R.p[0] = res.L.p[0] - S.W;
     res.R.p[1] = res.L.p[1];
     res.R.p[2] = res.L.p[2];
     res.R.p[3] = res.L.p[3];
   }
-  if ((srcL == 3.0) && pL_v) {
-    res.L.p[0] = expl_temp.p[0] +
-                 std::fmin(std::fmax(res.L.p[0] - expl_temp.p[0], -0.1), 0.1);
+  if ((srcL == 3.0) && res.L.v && res.R.v && (srcR != 3.0) && (srcR != 0.0) &&
+      (res.L.p[0] < 0.9)) {
+    res.L.p[0] = std::fmax(-res.R.p[0], 0.9);
   }
-  //  (12-06 v2 방안 4) 가상선 a0 는 직전 선에서 프레임당 VRate 까지만 움직임
-  if ((srcR == 3.0) && pR_v) {
-    res.R.p[0] = b_expl_temp.p[0] +
-                 std::fmin(std::fmax(res.R.p[0] - b_expl_temp.p[0], -0.1), 0.1);
+  //  (12-08 v2 보강 1) 가상선 하한: 가상선이 차 반폭(VMin 0.9 m) 안쪽이나
+  //  반대편이면
+  if ((srcR == 3.0) && res.L.v && res.R.v && (srcL != 3.0) && (srcL != 0.0) &&
+      (res.R.p[0] > -0.9)) {
+    res.R.p[0] = std::fmin(-res.L.p[0], -0.9);
   }
+  //    반대편 실측 선과 차 중심 대칭 위치로 (차가 차로 가운데 있다고 봄)
   if ((srcL == 1.0) || (srcL == 2.0)) {
-    useW = true;
+    vOn = true;
   } else {
-    useW = false;
+    vOn = false;
   }
   if ((srcR == 1.0) || (srcR == 2.0)) {
     havePred = true;
   } else {
     havePred = false;
   }
-  dx = std::fmin(S.kL + 1.0, 99.0);
-  kR1 = std::fmin(S.kR + 1.0, 99.0);
-  if (useW) {
-    dx = 0.0;
+  if (!vOn || !havePred) {
+    Whk[19] = 0.0;
+  }
+  //  [시험 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
+  if (Whk[17] > 0.0) {
+    Whk[18] = 0.0;
+  } else {
+    Whk[18]++;
+  }
+  Whk[17] = 0.0;
+  //  [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번
+  //  프레임 갱신 표시)
+  if (Whk[18] >= 100.0) {
+    W = 3.0;
+    Whk[18] = 0.0;
+  }
+  //    WReset(100) 프레임 넘게 갱신 없으면 W = Wnom(3.5 m)
+  Wk = std::fmin(S.kL + 1.0, 99.0);
+  nWk = std::fmin(S.kR + 1.0, 99.0);
+  if (vOn) {
+    Wk = 0.0;
   }
   if (havePred) {
-    kR1 = 0.0;
+    nWk = 0.0;
   }
   //  (12-06 v2) 마지막 실측 뒤 프레임 수
-  bN1 = 0.0;
-  if (res.L.v && !useW && !havePred) {
-    bN1 = S.bN + 1.0;
+  dx = 0.0;
+  if (res.L.v && !vOn && !havePred) {
+    dx = S.bN + 1.0;
   }
   //  (12-06 v2) 두 선 모두 실측 아님(예측·가상) 연속 프레임 수
-  if (bN1 > 5.0) {
+  if (dx > 5.0) {
     res.L.v = false;
     res.L.p[0] = 0.0;
     res.L.p[1] = 0.0;
@@ -1502,7 +1454,7 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     res.R.id = 0.0;
     srcL = 0.0;
     srcR = 0.0;
-    bN1 = 0.0;
+    dx = 0.0;
   }
   //    BothMax(5프레임 = 1 s) 넘으면 차선 없음
   pC = S.mL;
@@ -1520,9 +1472,9 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     havePred = false;
   }
   if ((srcR == 3.0) || ((srcR == 4.0) && fR0)) {
-    useW = true;
+    vOn = true;
   } else {
-    useW = false;
+    vOn = false;
   }
   //  (12-06 수정 2) 가상선(3)이면 표시, 실측(1·2)이 들어오면 지움,
   //  예측·유지(4)는 이어감
@@ -1532,10 +1484,10 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     S.mL = pC;
     S.mR = gR;
     S.nF = nF;
-    S.cL = nWk;
-    S.cR = Wk;
-    S.kL = dx;
-    S.kR = kR1;
+    S.cL = cL1;
+    S.cR = cR1;
+    S.kL = Wk;
+    S.kR = nWk;
     std::copy(&Whk[0], &Whk[20], &S.Wh[0]);
     S.nW = nW;
   } else {
@@ -1554,15 +1506,15 @@ static void select_(const struct_T Cl[8], double nC, double f, b_struct_T &S,
     S.mL = pC;
     S.mR = gR;
     S.nF++;
-    S.cL = nWk;
-    S.cR = Wk;
+    S.cL = cL1;
+    S.cR = cR1;
     S.fL = havePred;
-    S.fR = useW;
-    S.kL = dx;
-    S.kR = kR1;
+    S.fR = vOn;
+    S.kL = Wk;
+    S.kR = nWk;
     std::copy(&Whk[0], &Whk[20], &S.Wh[0]);
     S.nW = nW;
-    S.bN = bN1;
+    S.bN = dx;
   }
   res.srcL = srcL;
   res.srcR = srcR;
@@ -1590,61 +1542,29 @@ static double vgate_(struct_T &V, const struct_T &R, boolean_T on)
 }
 
 //
-// Arguments    : double Wm
+// Arguments    : double &W
+//                double Wm
 //                double Wh[20]
 //                double &nW
-//                const double CL_xr[2]
-//                double CL_conf
-//                const double CR_xr[2]
-//                double CR_conf
-//                boolean_T Sv
-//                double Wprev
-// Return Type  : double
+// Return Type  : void
 //
-static double wupd_(double Wm, double Wh[20], double &nW, const double CL_xr[2],
-                    double CL_conf, const double CR_xr[2], double CR_conf,
-                    boolean_T Sv, double Wprev)
+static void wupd_(double &W, double Wm, double Wh[20], double &nW)
 {
-  double t_data[20];
-  double W;
-  int t_size[2];
-  //  ================================================================ (12-06 v2
-  //  방안 5) 차로 폭: 양쪽 모두 믿을 만한 실측(신뢰도 ≥ WConf · 길이 ≥ WSpan)일
-  //  때만 기록, 최근 20개 중앙값
-  if ((CL_conf >= 0.2) && (CR_conf >= 0.2) && (CL_xr[1] - CL_xr[0] >= 2.5) &&
-      (CR_xr[1] - CR_xr[0] >= 2.5) && (Wm >= 2.5) && (Wm <= 5.0)) {
-    if (nW < 20.0) {
-      nW++;
-      Wh[static_cast<int>(nW) - 1] = Wm;
-    } else {
-      for (int i{0}; i < 19; i++) {
-        Wh[i] = Wh[i + 1];
-      }
-      Wh[19] = Wm;
-    }
+  double run;
+  //  [시험 12-07] X = 4.5 m 에서 선 각도(도)
+  run = Wh[19] + 1.0;
+  Wh[19]++;
+  Wh[0] = Wh[1];
+  Wh[1] = Wh[2];
+  Wh[2] = Wh[3];
+  Wh[3] = Wh[4];
+  Wh[4] = Wm;
+  if (run >= 5.0) {
+    W = coder::c_mean(&Wh[0]);
+    nW = std::fmax(nW, 5.0);
+    Wh[17] = 1.0;
   }
-  if (nW >= 3.0) {
-    int loop_ub;
-    loop_ub = static_cast<int>(nW);
-    t_size[1] = loop_ub;
-    if (loop_ub - 1 >= 0) {
-      std::copy(&Wh[0], &Wh[loop_ub], &t_data[0]);
-    }
-    coder::internal::sort(t_data, t_size);
-    if (std::fmod(nW, 2.0) == 1.0) {
-      W = t_data[static_cast<int>((nW + 1.0) / 2.0) - 1];
-    } else {
-      W = nW / 2.0;
-      W = (t_data[static_cast<int>(W) - 1] +
-           t_data[static_cast<int>(W + 1.0) - 1]) /
-          2.0;
-    }
-  } else if (!Sv) {
-    W = Wm;
-  } else {
-    W = 0.8 * Wprev + 0.2 * Wm;
-  }
-  return W;
+  //  Wh(18) = 1: 이번 프레임에 W 갱신 (폭 초기화 카운터용)
 }
 
 //
@@ -1696,6 +1616,35 @@ static double wupd_(double Wm, double Wh[20], double &nW, const double CL_xr[2],
 //      00_백업/수정2_방안7포함
 //    제한(문서): 선정 방식은 nearest + AxisSingle + 가상선 prev 로 고정. 프레임
 //    번호가 끊기면 대기 중이던 프레임(최대 2개)은 출력 없이 버리고 초기화.
+//    12-07 변경 (바탕화면 시험판 lane_std_trial.m 을 그대로 옮김, 실차·GitHub
+//    미반영):
+//      (1) 후보 우선: A0Abs·RangeMax = 1e6 (a0 변화 제한·a0 범위 검사 사실상
+//      끔) (2) 평행 규칙(src 4 가 반대쪽 모양 따름) 끔 (3) 차로 폭 W: 양쪽 실측
+//      5프레임 이상 연속이면 최근 5프레임 평균 (4) 짝 조건: 간격
+//      상한(WidthMax)·기억 폭 차이(WTol) 삭제, 하한 2.0 m 유지 (5) 가상선 =
+//      반대편 선의 완전한 평행 이동 (a0 = 반대편 a0 ± W, a1~a3 = 반대편), VRate
+//      끔 (6) 약한 후보: 신뢰도 < 0.25 (WeakConf) 또는 길이 < 2.5 m (WeakSpan)
+//      버림 (7) 좌우 평행 검사: 둘 다 실측인데 X = 4.5 m 각도 차 > 15도
+//      (ParAng) 면 더 달라진 쪽을 가상선으로 (8) 출력 제한: |a0| > 2.75 m
+//      (OutMax) 선은 출력 안 함 (9) 가상선에서 이어진 선은 추정 유지(src 4)여도
+//      가상선(점선)으로 둠 (10) 폭 초기화: W 가 100프레임(WReset, 20 s) 넘게
+//      갱신되지 않으면 초기값 Wnom 으로 되돌림. Wnom 3.5 → 3.0 m (12-07, 시작
+//      폭도 같음)
+//    12-08 변경 (분석_20261208 보강안 2~5, 교수님 지시로 1번 '후보 2차 제한' 은
+//    제외):
+//      (11) 카메라 피치 2.4 → 0.6도 (lane_cand) · (12) WeakConf 0.25 → 0.2
+//      (13) 추적 게이트: 직전 실측 자기 선 예측과 평균 0.3 m(TGate) 안이면 약한
+//      후보(신뢰도 ≥ 0.12, 길이 ≥ 1.5 m)도 받음 (14) X = 3 m 각도 12도(MaxAng)
+//      넘는 후보 버림(추적 선 포함) · 차 밑 |Y(3 m)| < 0.9 m(MinOff) 후보
+//      버림(추적 선 제외)
+//    12-08 v2 (적용영상 검토 4-4 의 1~3, v1 백업
+//    ../00_백업/20261208_v1_보강2-5):
+//      (15) 가상선 하한: |a0| < 0.9 m(VMin) 또는 반대편이면 반대편 실측 선과
+//      대칭 위치로 (16) 각도 > 8도(AngSoft) 후보는 직전 자기 선과 각도 차 ≤
+//      8도(AngDiff) 일 때만 · (17) 유지 선도 각도 12도 검사(HoldAng) — 16·17 은
+//      시험 후 끔 (설정값으로 켬)
+//    위의 11-25 · 12-06 설명 중 (1)~(9) 와 다른 값은 옛 문구. 상세:
+//    ~/Desktop/state_node_셀렉션_로직_정리.txt 8절
 //
 // Arguments    : double frameIn
 //                double nCand
@@ -1720,6 +1669,25 @@ void lane_std_core(double frameIn, double nCand, const double candP[32],
                    double *frame, double *srcL, double *srcR, double tl[4],
                    double tr[4], double *W)
 {
+  static const e_struct_T r1{
+      0.0, // srcL
+      0.0, // srcR
+      {
+          false,                // v
+          {0.0, 0.0, 0.0, 0.0}, // p
+          {0.0, 0.0},           // xr
+          0.0,                  // conf
+          0.0                   // id
+      },                        // L
+      {
+          false,                // v
+          {0.0, 0.0, 0.0, 0.0}, // p
+          {0.0, 0.0},           // xr
+          0.0,                  // conf
+          0.0                   // id
+      },                        // R
+      3.0                       // W
+  };
   static const struct_T r{
       false,                // v
       {0.0, 0.0, 0.0, 0.0}, // p
@@ -1727,21 +1695,21 @@ void lane_std_core(double frameIn, double nCand, const double candP[32],
       0.0,                  // conf
       0.0                   // id
   };
-  e_struct_T R_idx_0;
   struct_T cands[8];
-  double X[20];
-  double b_cands[20];
+  struct_T pL;
+  double Wk;
   double dpsi;
   double dt;
   double last;
   double vEgo;
-  int m0;
   int nC;
-  boolean_T realL_idx_0;
-  boolean_T realR_idx_0;
   if (!isInitialized_lane_std_core) {
     lane_std_core_initialize();
   }
+  *valid = false;
+  *frame = rtNaN;
+  *srcL = 0.0;
+  *srcR = 0.0;
   tl[0] = rtNaN;
   tr[0] = rtNaN;
   tl[1] = rtNaN;
@@ -1750,6 +1718,7 @@ void lane_std_core(double frameIn, double nCand, const double candP[32],
   tr[2] = rtNaN;
   tl[3] = rtNaN;
   tr[3] = rtNaN;
+  *W = rtNaN;
   //  ---- 입력 정리 ----
   nC = 0;
   if (!std::isinf(nCand) && !std::isnan(nCand)) {
@@ -1758,16 +1727,19 @@ void lane_std_core(double frameIn, double nCand, const double candP[32],
   for (int i{0}; i < 8; i++) {
     cands[i] = r;
   }
+  if (nC - 1 >= 0) {
+    pL.v = true;
+  }
   for (int i{0}; i < nC; i++) {
-    cands[i].conf = candConf[i];
-    cands[i].id = static_cast<double>(i) + 1.0;
-    cands[i].v = true;
-    cands[i].p[0] = candP[i];
-    cands[i].p[1] = candP[i + 8];
-    cands[i].p[2] = candP[i + 16];
-    cands[i].p[3] = candP[i + 24];
-    cands[i].xr[0] = candXr[i];
-    cands[i].xr[1] = candXr[i + 8];
+    pL.conf = candConf[i];
+    pL.id = static_cast<double>(i) + 1.0;
+    pL.p[0] = candP[i];
+    pL.p[1] = candP[i + 8];
+    pL.p[2] = candP[i + 16];
+    pL.p[3] = candP[i + 24];
+    pL.xr[0] = candXr[i];
+    pL.xr[1] = candXr[i + 8];
+    cands[i] = pL;
   }
   dt = 0.2;
   if (!std::isinf(dtIn) && !std::isnan(dtIn) && (dtIn > 0.0)) {
@@ -1788,133 +1760,296 @@ void lane_std_core(double frameIn, double nCand, const double candP[32],
   }
   //  ---- 프레임 번호가 끊기면 대기 프레임 버리고 초기화 ----
   last = rtMinusInf;
-  if (!std::isinf(lv.prevFr) && !std::isnan(lv.prevFr)) {
+  if (lv.qn > 0.0) {
+    last = lv.Q[static_cast<int>(lv.qn) - 1].frame;
+  } else if (!std::isinf(lv.prevFr) && !std::isnan(lv.prevFr)) {
     last = lv.prevFr;
   }
   if (!std::isinf(last) && !std::isnan(last) &&
       (std::isnan(frameIn) || (frameIn - last != 1.0))) {
+    lv.qn = 0.0;
     lv.hn = 0.0;
-    last = lv.Sc.W;
+    Wk = lv.Sc.W;
     S0_(lv.Sc);
-    lv.Sc.W = last;
+    lv.Sc.W = Wk;
   }
   //  ---- 대기열에 넣기 ----
-  lv.Q[0].nC = nC;
-  lv.Q[0].frame = frameIn;
-  lv.Q[0].dt = dt;
-  lv.Q[0].v = vEgo;
-  lv.Q[0].dpsi = dpsi;
-  //  ---- 앞으로 MinRun-1 프레임을 볼 수 있으면 맨 앞 프레임 확정 ----
-  //  확정 상태에서 대기열 가(假)계산
-  //  ================================================================ 한
-  //  프레임: 후보 → LinConf → (제외) → 선정
+  lv.qn++;
   for (int i{0}; i < 8; i++) {
-    lv.Q[0].C[i] = cands[i];
-    cands[i] = r;
+    lv.Q[static_cast<int>(lv.qn) - 1].C[i] = cands[i];
   }
-  m0 = 0;
-  //  (12-06 수정 3) 짧거나(WeakSpan 미만) 신뢰도 낮은(WeakConf 미만) 후보는
-  //  실측(H)으로 받지 않도록 버림
-  nC = static_cast<int>(lv.Q[0].nC);
-  for (int i{0}; i < nC; i++) {
-    if ((lv.Q[0].C[i].conf >= 0.15) &&
-        (lv.Q[0].C[i].xr[1] - lv.Q[0].C[i].xr[0] >= 2.0)) {
-      m0++;
-      cands[m0 - 1] = lv.Q[0].C[i];
-    }
-  }
-  for (int i{0}; i < m0; i++) {
-    //  LinConf: 신뢰도 낮은 후보는 곡률을 버리고 직선으로 다시 피팅
-    if ((cands[i].conf < 0.35) &&
-        ((std::abs(cands[i].p[2]) > 0.0) || (std::abs(cands[i].p[3]) > 0.0))) {
-      coder::linspace(cands[i].xr[0], cands[i].xr[1], X);
-      //  ================================================================ 곡선
-      //  도우미
-      last = cands[i].p[0];
-      dt = cands[i].p[1];
-      vEgo = cands[i].p[2];
-      dpsi = cands[i].p[3];
-      for (int b_i{0}; b_i <= 18; b_i += 2) {
-        __m128d r1;
-        r1 = _mm_loadu_pd(&X[b_i]);
-        _mm_storeu_pd(
-            &b_cands[b_i],
-            _mm_add_pd(
-                _mm_set1_pd(last),
-                _mm_mul_pd(
-                    r1, _mm_add_pd(
-                            _mm_set1_pd(dt),
-                            _mm_mul_pd(
-                                r1, _mm_add_pd(
-                                        _mm_set1_pd(vEgo),
-                                        _mm_mul_pd(r1, _mm_set1_pd(dpsi))))))));
+  lv.Q[static_cast<int>(lv.qn) - 1].nC = nC;
+  lv.Q[static_cast<int>(lv.qn) - 1].frame = frameIn;
+  lv.Q[static_cast<int>(lv.qn) - 1].dt = dt;
+  lv.Q[static_cast<int>(lv.qn) - 1].v = vEgo;
+  lv.Q[static_cast<int>(lv.qn) - 1].dpsi = dpsi;
+  //  ---- 앞으로 MinRun-1 프레임을 볼 수 있으면 맨 앞 프레임 확정 ----
+  if (lv.qn >= 1.0) {
+    b_struct_T S1;
+    e_struct_T R[3];
+    double frames[3];
+    double pf;
+    int b_i;
+    boolean_T realL[3];
+    boolean_T realR[3];
+    pf = lv.prevFr;
+    R[0] = r1;
+    realL[0] = false;
+    realR[0] = false;
+    frames[0] = 0.0;
+    R[1] = r1;
+    R[2] = r1;
+    S1 = lv.Sc;
+    b_i = static_cast<int>(lv.qn);
+    for (int c_i{0}; c_i < b_i; c_i++) {
+      double pR_p[4];
+      double xr[2];
+      int m0;
+      boolean_T pR_v;
+      //  확정 상태에서 대기열 가(假)계산
+      //  ================================================================ 한
+      //  프레임: 후보 → LinConf → (제외) → 선정
+      for (int i{0}; i < 8; i++) {
+        cands[i] = r;
       }
-      double c[2];
-      coder::polyfit(X, b_cands, c);
-      cands[i].p[0] = c[1];
-      cands[i].p[1] = c[0];
-      cands[i].p[2] = 0.0;
-      cands[i].p[3] = 0.0;
-    }
-  }
-  select_(cands, static_cast<double>(m0), lv.Q[0].frame, lv.Sc, lv.prevFr,
-          lv.Q[0].dt, lv.Q[0].v, lv.Q[0].dpsi, R_idx_0);
-  if ((R_idx_0.srcL == 1.0) || (R_idx_0.srcL == 2.0)) {
-    realL_idx_0 = true;
-  } else {
-    realL_idx_0 = false;
-  }
-  if ((R_idx_0.srcR == 1.0) || (R_idx_0.srcR == 2.0)) {
-    realR_idx_0 = true;
-  } else {
-    realR_idx_0 = false;
-  }
-  lv.prevFr = lv.Q[0].frame;
-  if (lv.hn < 8.0) {
-    lv.hn++;
-  } else {
-    for (int i{0}; i < 7; i++) {
-      lv.hf[i] = lv.hf[i + 1];
-    }
-    for (int i{0}; i < 2; i++) {
-      for (int b_i{0}; b_i < 7; b_i++) {
-        nC = b_i + (i << 3);
-        lv.hr[nC] = lv.hr[nC + 1];
+      m0 = 0;
+      //  (12-06 수정 3) 짧거나(WeakSpan 미만) 신뢰도 낮은(WeakConf 미만) 후보는
+      //  실측(H)으로 받지 않도록 버림
+      pL = r;
+      pR_v = false;
+      pR_p[0] = 0.0;
+      pR_p[1] = 0.0;
+      pR_p[2] = 0.0;
+      pR_p[3] = 0.0;
+      xr[0] = 0.0;
+      xr[1] = 0.0;
+      //  (12-08) 추적 게이트: 직전 프레임 자기 선(HoldOwnN 프레임 안에 실측된
+      //  것)을 자차 운동만큼 옮긴 예측
+      if (lv.Sc.v && (!std::isinf(pf) && !std::isnan(pf)) &&
+          (lv.Q[c_i].frame - pf == 1.0)) {
+        last = lv.Q[c_i].v * lv.Q[c_i].dt;
+        vEgo = lv.Q[c_i].dpsi;
+        dt = vEgo / 2.0;
+        dpsi = last * std::cos(dt);
+        dt = last * std::sin(dt);
+        if (lv.Sc.L.v && !lv.Sc.vL && (lv.Sc.kL < 5.0)) {
+          pL.v = move_(lv.Sc.L.p, lv.Sc.L.xr, lv.Sc.L.conf, dpsi, dt, vEgo,
+                       pL.p, pL.xr, pL.conf, pL.id);
+        }
+        if (lv.Sc.R.v && !lv.Sc.vR && (lv.Sc.kR < 5.0)) {
+          pR_v = move_(lv.Sc.R.p, lv.Sc.R.xr, lv.Sc.R.conf, dpsi, dt, vEgo,
+                       pR_p, xr, last, Wk);
+        }
+      }
+      nC = static_cast<int>(lv.Q[c_i].nC);
+      for (int q{0}; q < nC; q++) {
+        boolean_T strong;
+        boolean_T trk;
+        last = lv.Q[c_i].C[q].xr[1] - lv.Q[c_i].C[q].xr[0];
+        dt = lv.Q[c_i].C[q].conf;
+        if ((dt >= 0.2) && (last >= 2.5)) {
+          strong = true;
+        } else {
+          strong = false;
+        }
+        trk = false;
+        //  (12-08) 약한 후보라도 신뢰도 ≥ TGConf · 길이 ≥ TGSpan 이고 예측 선과
+        //  평균 TGate m 안이면 받음
+        if ((dt >= 0.12) && (last >= 1.5)) {
+          double b_X[12];
+          double y[12];
+          double d;
+          double d1;
+          double d2;
+          double d3;
+          double dL;
+          last = std::fmax(lv.Q[c_i].C[q].xr[0], pL.xr[0]);
+          dt = std::fmin(lv.Q[c_i].C[q].xr[1], pL.xr[1]);
+          if (dt - last >= 1.5) {
+            coder::b_linspace(last, dt, b_X);
+            //  ================================================================
+            //  곡선 도우미
+            Wk = lv.Q[c_i].C[q].p[0];
+            dt = lv.Q[c_i].C[q].p[1];
+            vEgo = lv.Q[c_i].C[q].p[2];
+            dpsi = lv.Q[c_i].C[q].p[3];
+            d = pL.p[0];
+            d1 = pL.p[1];
+            d2 = pL.p[2];
+            d3 = pL.p[3];
+            for (int i{0}; i < 12; i++) {
+              last = b_X[i];
+              last = (Wk + last * (dt + last * (vEgo + last * dpsi))) -
+                     (d + last * (d1 + last * (d2 + last * d3)));
+              b_X[i] = last;
+              y[i] = std::abs(last);
+            }
+            dL = coder::mean(y);
+          } else {
+            dL = rtNaN;
+          }
+          last = std::fmax(lv.Q[c_i].C[q].xr[0], xr[0]);
+          dt = std::fmin(lv.Q[c_i].C[q].xr[1], xr[1]);
+          if (dt - last >= 1.5) {
+            coder::b_linspace(last, dt, b_X);
+            //  ================================================================
+            //  곡선 도우미
+            Wk = lv.Q[c_i].C[q].p[0];
+            dt = lv.Q[c_i].C[q].p[1];
+            vEgo = lv.Q[c_i].C[q].p[2];
+            dpsi = lv.Q[c_i].C[q].p[3];
+            d = pR_p[0];
+            d1 = pR_p[1];
+            d2 = pR_p[2];
+            d3 = pR_p[3];
+            for (int i{0}; i < 12; i++) {
+              last = b_X[i];
+              last = (Wk + last * (dt + last * (vEgo + last * dpsi))) -
+                     (d + last * (d1 + last * (d2 + last * d3)));
+              b_X[i] = last;
+              y[i] = std::abs(last);
+            }
+            last = coder::mean(y);
+          } else {
+            last = rtNaN;
+          }
+          if ((pL.v && !std::isnan(dL) && (dL < 0.3)) ||
+              (pR_v && !std::isnan(last) && (last < 0.3))) {
+            trk = true;
+          }
+        }
+        //  ================================================================
+        //  곡선 도우미
+        last = lv.Q[c_i].C[q].p[1];
+        dt = lv.Q[c_i].C[q].p[2];
+        Wk = lv.Q[c_i].C[q].p[3];
+        if (std::abs(57.29577951308232 *
+                     std::atan((last + 6.0 * dt) + 27.0 * Wk)) > 12.0) {
+          strong = false;
+          trk = false;
+        }
+        //  (12-08) X = 3 m 에서 진행 방향과 MaxAng 도 넘게 꺾인 후보는 버림
+        //  (추적 선 포함: 마름모·가로선·회전 중 오검출)
+        if (!trk && (std::abs(lv.Q[c_i].C[q].p[0] +
+                              3.0 * (last + 3.0 * (dt + 3.0 * Wk))) < 0.9)) {
+          strong = false;
+        }
+        //  (12-08) 차 밑(X = 3 m 에서 |Y| < MinOff) 후보는 버림 (추적 선은
+        //  예외)
+        if (strong || trk) {
+          m0++;
+          cands[m0 - 1] = lv.Q[c_i].C[q];
+        }
+      }
+      for (int i{0}; i < m0; i++) {
+        //  LinConf: 신뢰도 낮은 후보는 곡률을 버리고 직선으로 다시 피팅
+        if ((cands[i].conf < 0.35) && ((std::abs(cands[i].p[2]) > 0.0) ||
+                                       (std::abs(cands[i].p[3]) > 0.0))) {
+          double X[20];
+          double b_cands[20];
+          coder::c_linspace(cands[i].xr[0], cands[i].xr[1], X);
+          //  ================================================================
+          //  곡선 도우미
+          last = cands[i].p[0];
+          Wk = cands[i].p[1];
+          dt = cands[i].p[2];
+          vEgo = cands[i].p[3];
+          for (int q{0}; q < 20; q++) {
+            dpsi = X[q];
+            b_cands[q] = last + dpsi * (Wk + dpsi * (dt + dpsi * vEgo));
+          }
+          coder::polyfit(X, b_cands, xr);
+          cands[i].p[0] = xr[1];
+          cands[i].p[1] = xr[0];
+          cands[i].p[2] = 0.0;
+          cands[i].p[3] = 0.0;
+        }
+      }
+      select_(cands, static_cast<double>(m0), lv.Q[c_i].frame, lv.Sc, pf,
+              lv.Q[c_i].dt, lv.Q[c_i].v, lv.Q[c_i].dpsi, R[c_i]);
+      pf = lv.Q[c_i].frame;
+      frames[c_i] = pf;
+      if (c_i == 0) {
+        S1 = lv.Sc;
+      }
+      if ((R[c_i].srcL == 1.0) || (R[c_i].srcL == 2.0)) {
+        realL[c_i] = true;
+      } else {
+        realL[c_i] = false;
+      }
+      if ((R[c_i].srcR == 1.0) || (R[c_i].srcR == 2.0)) {
+        realR[c_i] = true;
+      } else {
+        realR[c_i] = false;
       }
     }
-  }
-  lv.hf[static_cast<int>(lv.hn) - 1] = lv.Q[0].frame;
-  lv.hr[static_cast<int>(lv.hn) - 1] = realL_idx_0;
-  lv.hr[static_cast<int>(lv.hn) + 7] = realR_idx_0;
-  //  ---- 출력 ----
-  *valid = true;
-  *frame = lv.Q[0].frame;
-  if ((R_idx_0.srcL == 1.0) || (R_idx_0.srcL == 2.0)) {
-    *srcL = 1.0;
-  } else if (R_idx_0.srcL == 4.0) {
-    *srcL = 2.0;
-  } else {
-    *srcL = 0.0;
-  }
-  if ((R_idx_0.srcR == 1.0) || (R_idx_0.srcR == 2.0)) {
-    *srcR = 1.0;
-  } else if (R_idx_0.srcR == 4.0) {
-    *srcR = 2.0;
-  } else {
-    *srcR = 0.0;
-  }
-  *W = R_idx_0.W;
-  if (R_idx_0.L.v) {
-    tl[0] = R_idx_0.L.p[0];
-    tl[1] = R_idx_0.L.p[1];
-    tl[2] = R_idx_0.L.p[2];
-    tl[3] = R_idx_0.L.p[3];
-  }
-  if (R_idx_0.R.v) {
-    tr[0] = R_idx_0.R.p[0];
-    tr[1] = R_idx_0.R.p[1];
-    tr[2] = R_idx_0.R.p[2];
-    tr[3] = R_idx_0.R.p[3];
+    //  ================================================================ 실시간
+    //  MinRun (live_MinRun_ 와 같음)
+    lv.Sc = S1;
+    lv.prevFr = frames[0];
+    if (lv.hn < 8.0) {
+      lv.hn++;
+    } else {
+      for (int i{0}; i < 7; i++) {
+        lv.hf[i] = lv.hf[i + 1];
+      }
+      for (int i{0}; i < 2; i++) {
+        for (int q{0}; q < 7; q++) {
+          nC = q + (i << 3);
+          lv.hr[nC] = lv.hr[nC + 1];
+        }
+      }
+    }
+    lv.hf[static_cast<int>(lv.hn) - 1] = frames[0];
+    lv.hr[static_cast<int>(lv.hn) - 1] = realL[0];
+    lv.hr[static_cast<int>(lv.hn) + 7] = realR[0];
+    nC = static_cast<int>(lv.qn - 1.0);
+    for (int i{0}; i < nC; i++) {
+      lv.Q[i] = lv.Q[i + 1];
+    }
+    lv.qn--;
+    //  ---- 출력 ----
+    *valid = true;
+    *frame = frames[0];
+    if ((R[0].srcL == 1.0) || (R[0].srcL == 2.0)) {
+      *srcL = 1.0;
+    } else if (R[0].srcL == 4.0) {
+      *srcL = 2.0;
+    }
+    if ((R[0].srcR == 1.0) || (R[0].srcR == 2.0)) {
+      *srcR = 1.0;
+    } else if (R[0].srcR == 4.0) {
+      *srcR = 2.0;
+    }
+    *W = R[0].W;
+    if (R[0].L.v) {
+      tl[0] = R[0].L.p[0];
+      tl[1] = R[0].L.p[1];
+      tl[2] = R[0].L.p[2];
+      tl[3] = R[0].L.p[3];
+    }
+    if (R[0].R.v) {
+      tr[0] = R[0].R.p[0];
+      tr[1] = R[0].R.p[1];
+      tr[2] = R[0].R.p[2];
+      tr[3] = R[0].R.p[3];
+    }
+    if (std::abs(tl[0]) > 2.75) {
+      tl[0] = rtNaN;
+      tl[1] = rtNaN;
+      tl[2] = rtNaN;
+      tl[3] = rtNaN;
+      *srcL = 0.0;
+    }
+    //  [시험 12-07] 출력 제한: |a0| > OutMax(2.75 m) 선은 출력 안 함 (내부 추적
+    //  상태는 그대로)
+    if (std::abs(tr[0]) > 2.75) {
+      tr[0] = rtNaN;
+      tr[1] = rtNaN;
+      tr[2] = rtNaN;
+      tr[3] = rtNaN;
+      *srcR = 0.0;
+    }
   }
 }
 
@@ -1989,6 +2124,7 @@ void lane_std_core_init()
   };
   S0_(lv.Sc);
   lv.prevFr = rtMinusInf;
+  lv.qn = 0.0;
   lv.Q[0] = r;
   lv.Q[1] = r;
   lv.Q[2] = r;

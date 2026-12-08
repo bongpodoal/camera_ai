@@ -13,7 +13,7 @@ public:
     pub_ = create_publisher<lane_msgs::msg::LaneCandidates>("/lane/candidates", 10);
     sub_ = create_subscription<lane_msgs::msg::LaneProb>(
         "/lane/prob", 10, std::bind(&LaneCandNode::onProb, this, std::placeholders::_1));
-    const double cam_h = declare_parameter("cam_height_m", 1.2), cam_pitch = declare_parameter("cam_pitch_deg", 2.4);   // 2026-11-29
+    const double cam_h = declare_parameter("cam_height_m", 1.1), cam_pitch = declare_parameter("cam_pitch_deg", 0.6);   // 2026-11-29 · 2026-12-08 기본값 1.2 m · 2.4° → 1.1 m · 0.6° (lane_cand.m 과 같게)
     lane_cand_set_camera(cam_h, cam_pitch);
     RCLCPP_INFO(get_logger(), "lane_cand_node 시작: 구독 /lane/prob (%dx%d, 0~1), 발행 /lane/candidates · 카메라 높이 %.3f m · 피치 %.2f°", kH, kW, cam_h, cam_pitch);
   }
