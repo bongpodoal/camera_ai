@@ -1,1 +1,6 @@
 out/
+slprj/
+*.slxc
+*.autosave
+*_ert_rtw/
+*.exe

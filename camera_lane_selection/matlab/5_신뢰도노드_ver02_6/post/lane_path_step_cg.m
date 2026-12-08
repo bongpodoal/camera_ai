@@ -119,18 +119,25 @@ function ok = allow_cg(st, P)
 end
 
 function [cv, xmax] = move_cg(cs, pose, xmin, xmax0)
-%#codegen
-% 직전 유효 중앙선 cs 를 자차 운동 pose = [dx dy psi] 만큼 옮긴 새 중앙선(3차 재적합)과 유효 X 최댓값. p' = R(-psi)(p - [dx dy])
-    Xo = (xmin:0.05:xmax0)';
+% 고정 크기 판: 점 71개(3.5~7 m, 0.05 m 간격). 범위 밖 점은 지우는 대신 식의 행을 0 으로 둠 (최소제곱 결과가 같음)
+    n = 71;  Xo = zeros(n, 1);  use = false(n, 1);
+    for i = 1:n
+        Xo(i) = xmin + 0.05 * (i - 1);  use(i) = Xo(i) <= xmax0 + 1e-9;
+    end
     Yo = cs(1) + cs(2) * Xo + cs(3) * Xo .^ 2 + cs(4) * Xo .^ 3;
     px = Xo - pose(1);  py = Yo - pose(2);
     xn = cos(pose(3)) * px + sin(pose(3)) * py;
     yn = -sin(pose(3)) * px + cos(pose(3)) * py;
-    k = xn >= xmin;
+    A = zeros(n, 4);  y = zeros(n, 1);  cnt = 0;  xm = -inf;
+    for i = 1:n
+        if use(i) && xn(i) >= xmin
+            A(i, :) = [xn(i) ^ 3, xn(i) ^ 2, xn(i), 1];  y(i) = yn(i);  cnt = cnt + 1;  xm = max(xm, xn(i));
+        end
+    end
     cv = nan(1, 4);  xmax = NaN;
-    if nnz(k) >= 8
-        p = polyfit(xn(k), yn(k), 3);
+    if cnt >= 8
+        p = A \ y;
         cv = [p(4), p(3), p(2), p(1)];
-        xmax = max(xn(k));
+        xmax = xm;
     end
 end

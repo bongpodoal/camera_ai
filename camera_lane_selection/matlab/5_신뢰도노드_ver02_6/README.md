@@ -6,7 +6,7 @@
 
 | 파일 | 용도 |
 |---|---|
-| `lane_node_ver02_6_share.slx` | **팀 연결용.** 노드 1개와 입력 11개 · 출력 15개만 있음. 점수표까지 안에 있어 이 파일만으로 열림 |
+| `lane_node_codegen.slx` | **코드 생성(Embedded Coder)·팀 연결용.** 노드 1개와 입력 11개(모두 double) · 출력 15개만 있음. 점수표까지 안에 있어 이 파일만으로 열림 |
 | `lane_node_ver02_6.slx` | 시험용. 같은 노드에 `data/` 의 녹화 4,506프레임을 넣어 실행 |
 | `run_pipeline_ver02_6.m` | 표준영상 → `../1_m파일` 앞단 → 이 노드 → 결과 CSV · 영상 (`out/`) |
 
@@ -21,6 +21,16 @@ run_pipeline_ver02_6        % C:\camera_ai\표준영상 필요, 전체 약 40분
 ```
 
 `fcn_*.m` · `post/*.m` 을 고친 뒤에는 `build_lane_node_ver02_6` 으로 두 모델을 다시 만듭니다 (slx 에서 직접 고친 내용은 덮어씀).
+
+## C++ 코드 생성 (Embedded Coder)
+
+`lane_node_codegen.slx` 를 열고 **앱 → Embedded Coder → 빌드**. 현재 폴더의 `lane_node_codegen_ert_rtw/` 에 C++ 코드가 생깁니다.
+
+- 설정: `ert.tlc` · C++ · 고정 크기. C++ 컴파일러가 있으면 컴파일까지 합니다 (모델을 만든 PC 기준).
+- 타깃 하드웨어는 기본값(PC)입니다.
+- `candP` 8×4 · `candXr` 8×2 는 C++ 배열에 **열 우선**으로 채웁니다.
+- 이전 프레임 상태를 내부에 기억하므로 프레임 순서대로 한 번씩 `step()` 을 부릅니다.
+- `lane_node_ver02_6.slx`(시험용)는 입력 데이터에 `NaN` 이 있어 코드 생성이 안 됩니다.
 
 ## 입력 11개
 
@@ -54,6 +64,7 @@ run_pipeline_ver02_6        % C:\camera_ai\표준영상 필요, 전체 약 40분
 ## 확인한 것
 
 - 녹화 입력 4,506프레임에서 상태 · 신뢰도 · 점수 · `road_mode` · `left` · `right` · `center` · `path` 가 기존 ver02_6 결과와 차이 0.
+- Embedded Coder 가 만든 C++ 를 컴파일해 실행한 값이 녹화 4,506프레임 · 표준영상 7,301프레임 결과와 일치 (2026-12-08).
 - 표준영상 7,301프레임을 `run_pipeline_ver02_6` 으로 실행: Good 63.8 % · Normal 12.9 % · Bad 23.2 % (2026-12-08, 앞단은 `1_m파일`).
 
 ## 아직 안 된 것 · 주의

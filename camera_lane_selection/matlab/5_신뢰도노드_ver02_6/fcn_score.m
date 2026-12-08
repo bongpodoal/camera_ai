@@ -16,7 +16,7 @@ M = false(162, 1);
 
 yL = poly5(left); yR = poly5(right); path5 = poly5(path);
 st = [status_l status_r];
-st0 = st; st0(isnan(st0)) = 0;
+st0 = st; for q = 1:2, if isnan(st0(q)), st0(q) = 0; end, end      % 고정 크기
 
 % 좌우 상태 코드: -1 무효 · 0 X · 1 H · 2 L · 3 V_H · 4 V_L
 code = [-1 -1];
@@ -60,7 +60,7 @@ if isValid
     if gap, histN = 0; else, pjump = abs(path5 - prevPath5); end
     w = yL - yR;
     if st(1) == 1 && st(2) == 1 && isfinite(w)
-        if histN > 0, dW = abs(w - median(hist(1:histN))); end
+        if histN > 0, dW = abs(w - ln_median(hist, histN)); end
         if histN < 20
             histN = histN + 1; hist(histN) = w;
         else

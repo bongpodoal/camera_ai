@@ -64,7 +64,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
     end
     isG1 = (rawPrev == 1) & (r == 1);
     Wuse = P.W0;
-    if nW > 0, Wuse = median(Wh(1:nW)); end
+    if nW > 0, Wuse = ln_median(Wh, nW); end
     if P.WModeT7 && ~isnan(in.W), Wuse = in.W; end
 
     cur = nan(1, 2);  ty = zeros(1, 2);  xnew = nan(1, 2);  a = nan(1, 2);

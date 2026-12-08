@@ -1,5 +1,5 @@
 function build_lane_node_ver02_6()
-%BUILD_LANE_NODE_VER02_6  Simulink 모델 lane_node_ver02_6.slx 를 만듦 (노드 1개, 안에 1_후처리 → 2_신뢰도점수 → 3_상태판정) 와 팀 연결용 _share.slx
+%BUILD_LANE_NODE_VER02_6  Simulink 모델 lane_node_ver02_6.slx 를 만듦 (노드 1개, 안에 1_후처리 → 2_신뢰도점수 → 3_상태판정) 와 코드 생성용 lane_node_codegen.slx
 %   노드 입력 11개: valid frame srcL srcR tl tr W (T7) · nCand candP candXr candConf (후보 검출)
 %   블록 코드는 같은 폴더의 fcn_*.m 과 post/*.m (후처리·직선/곡선 판정 원본) 에서 읽어 모델 안에 넣음. 고치면 이 함수를 다시 실행
 HERE = fileparts(mfilename('fullpath')); addpath(HERE);
@@ -15,6 +15,8 @@ set_param(mdl, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', 'Fixed
     'ReturnWorkspaceOutputs', 'on', ...
     'PreLoadFcn', 'addpath(fileparts(get_param(bdroot,''FileName''))); ', ...
     'InitFcn', 'init_lane_node_ver02_6();');
+
+embedded(mdl);
 
 ins = {'valid', 'frame', 'srcL', 'srcR', 'tl', 'tr', 'W', 'nCand', 'candP', 'candXr', 'candConf'};
 % 앞의 7개 = 하위단에 넘기는 값, 뒤의 8개 = 확인용
@@ -48,7 +50,7 @@ stage(node, S3, in3, out3, [1040 240 1180 340], 'green');
 g = [node '/' S1];
 postDir = fullfile(HERE, 'post');
 postFiles = dir(fullfile(postDir, 'lane_*_cg.m'));
-postFiles = [fullfile(postDir, {postFiles.name}), {fullfile(postDir, 'lane_post_entry.m')}];
+postFiles = [fullfile(postDir, {postFiles.name}), {fullfile(postDir, 'lane_post_entry.m'), fullfile(postDir, 'ln_median.m')}];
 mf(g, 'road_mode_judge', 'fcn_road_mode.m', [340 40 480 160], {fullfile(postDir, 'lane_road_mode_step.m')});
 mf(g, 'C0_jump_reject', 'fcn_c0_reject.m', [530 60 700 200]);
 mf(g, 'lane_post', 'fcn_post.m', [750 80 900 420], postFiles);
@@ -66,7 +68,7 @@ for i = 1:numel(out1), feed(g, out1{i}, src1(i)); end
 
 % ② 신뢰도 점수: 신호 → 걸린 조건 → 최저 점수 → 신뢰도 갱신
 g = [node '/' S2];
-mf(g, 'signals_and_score', 'fcn_score.m', [300 40 500 700]);
+mf(g, 'signals_and_score', 'fcn_score.m', [300 40 500 700], {fullfile(postDir, 'ln_median.m')});
 mf(g, 'confidence_update', 'fcn_confidence.m', [650 200 820 380]);
 % 점수표는 블록 파라미터
 rt = sfroot; sc = rt.find('-isa', 'Stateflow.EMChart', 'Path', [g '/signals_and_score']);
@@ -114,15 +116,16 @@ Simulink.BlockDiagram.arrangeSystem(node);
 save_system(mdl, fullfile(HERE, [mdl '.slx']));
 fprintf('저장: %s\n', fullfile(HERE, [mdl '.slx']));
 make_share(HERE, node, ins, outs);
-open_system(mdl);                                        % 만든 모델 창 띄우기
+open_system(fullfile(HERE, 'lane_node_codegen.slx'));   % Embedded Coder 로 작업할 모델을 띄움
 end
 
 function make_share(HERE, node, ins, outs)
-% 팀 연결용: 데이터 블록 없이 노드 1개 + 입력 11 + 출력. 점수표는 모델 안(모델 워크스페이스)에 저장
-mdl = 'lane_node_ver02_6_share';
+% 코드 생성용(Embedded Coder): 데이터 블록 없이 노드 1개 + 입력 11 + 출력. 점수표는 모델 안(모델 워크스페이스)에 저장
+mdl = 'lane_node_codegen';
 if bdIsLoaded(mdl), close_system(mdl, 0); end
 ws = warning('off', 'Simulink:Engine:MdlFileShadowing'); new_system(mdl); warning(ws);
 set_param(mdl, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', 'FixedStep', '0.2');
+embedded(mdl);
 mw = get_param(mdl, 'ModelWorkspace');
 for nm = ["LN_V", "LN_GEO"], assignin(mw, char(nm), evalin('base', char(nm))); end
 add_block(node, [mdl '/lane_node'], 'Position', [260 40 460 640]);
@@ -130,7 +133,8 @@ dims = struct('tl', '4', 'tr', '4', 'candP', '[8 4]', 'candXr', '[8 2]', 'candCo
 for i = 1:numel(ins)
     d = '1'; if isfield(dims, ins{i}), d = dims.(ins{i}); end
     y = 50 + (i - 1) * 54;
-    add_block('simulink/Sources/In1', [mdl '/' ins{i}], 'Position', [60 y 90 y + 14], 'PortDimensions', d, 'SampleTime', '0.2');
+    add_block('simulink/Sources/In1', [mdl '/' ins{i}], 'Position', [60 y 90 y + 14], 'PortDimensions', d, 'SampleTime', '0.2', ...
+        'OutDataTypeStr', 'double');
     add_line(mdl, [ins{i} '/1'], sprintf('lane_node/%d', i), 'autorouting', 'smart');
 end
 for i = 1:numel(outs)
@@ -142,6 +146,16 @@ set_param(mdl, 'SimulationCommand', 'update');           % 입력 크기·형식
 save_system(mdl, fullfile(HERE, [mdl '.slx']));
 fprintf('저장: %s\n', fullfile(HERE, [mdl '.slx']));
 close_system(mdl, 0);
+end
+
+function embedded(mdl)
+% Embedded Coder(ERT) 설정. 블록 코드는 모두 고정 크기라 가변 크기 지원이 필요 없음
+set_param(mdl, 'SystemTargetFile', 'ert.tlc', 'TargetLang', 'C++');
+set_param(mdl, 'SupportVariableSizeSignals', 'off');
+set_param(mdl, 'GenerateReport', 'on', 'LaunchReport', 'on');
+% C++ 컴파일러가 있으면 컴파일까지, 없으면 코드 생성만
+if isempty(mex.getCompilerConfigurations('C++', 'Selected')), only = 'on'; else, only = 'off'; end
+set_param(mdl, 'GenCodeOnly', only);
 end
 
 function ports(sys, ins, outs)
