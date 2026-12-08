@@ -1,6 +1,6 @@
 function make_applied_video(nMax)
 % MAKE_APPLIED_VIDEO  표준영상(camera_ai/표준영상, 교내 1바퀴 100~7400)에 지금 시스템을 state 까지 적용한 영상을 이 폴더에 만든다.
-%   시스템 = camera_lane_selection/matlab/1_m파일: lane_perception('prob') → lane_cand('run') → lane_std_core (12-07 판, 카메라 높이 1.1 m)
+%   시스템 = camera_lane_selection/matlab/1_m파일: lane_perception('prob') → lane_cand('run') → lane_std_core (12-08 판, 카메라 높이 1.1 m · 피치 0.6도)
 %   후처리(lane_post, 0x320 조향용)는 적용하지 않는다. 속도 1.0 m/s · 헤딩 0 은 임시값.
 %   두 mp4 는 이어진 영상이라 state 를 끊지 않고 이어서 처리한다.
 %   출력 이름 = 만들기 시작한 날짜_시간(분)_영상번호 (1 = 000100~003750, 2 = 003751~007400). 예: 20261207_2203_1.mp4
@@ -14,7 +14,7 @@ function make_applied_video(nMax)
     addpath(fullfile(root, 'camera_lane_selection', 'matlab', '1_m파일'));
     vdir = fullfile(root, '표준영상');
     parts = {'표준데이터_20261204_0801_교내1바퀴_1of2_000100-003750_5fps', 100; '표준데이터_20261204_0801_교내1바퀴_2of2_003751-007400_5fps', 3751};
-    cam = struct('fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 1.1, 'pitch', 2.4 * pi / 180); X = (2.35:0.1:7)';
+    cam = struct('fx', 516.9537, 'fy', 516.8018, 'cx', 331.5627, 'cy', 191.5408, 'H', 1.1, 'pitch', 0.6 * pi / 180); X = (2.35:0.1:7)';
     clear lane_std_core lane_cand
     mf = fullfile(root, 'camera_lane_selection', 'matlab', '1_m파일'); key = [key_(fullfile(mf, 'lane_perception.m')) '|' key_(fullfile(mf, 'lane_cand.m'))];
     cf = fullfile(here, '_cache', 'cand_cache.mat'); useC = false;
