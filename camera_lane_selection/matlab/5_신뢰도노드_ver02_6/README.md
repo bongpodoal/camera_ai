@@ -47,6 +47,13 @@ run_pipeline_ver02_6        % C:\camera_ai\표준영상 필요, 전체 약 40분
 - `run_pipeline_ver02_6` 으로 `out/` 을 만든 뒤 실행합니다. 3.5 m 판 결과는 `analysis/결과/앞3p5_node_cache.mat` (2026-12-09 계산) 을 읽습니다. 모델을 바꿔도 이 파일은 자동으로 갱신되지 않습니다.
 - 조향각은 **실측이 아니라 계산값**입니다 (진행 경로에서 Pure Pursuit, 축거 1.0 m, 주시거리 5 m, 왼쪽 +).
 
+## 조건별 필터(상태기) 판 — lane_node_codegen_3p5_sched.slx
+
+- 3.5 m 판에서 `1_후처리` 의 `lane_post` 블록 하나를 **`sched_post`** 로 바꾼 것입니다. 안의 `LaneFilter` 차트가 좌우 차선 상태(없음 · H · V_H · L · V_L)를 상태기로 보여 주고, 상태마다 필터 계산을 실행합니다. 차트는 11-25 모델(Impl5_LaneFilter)에서 가져왔습니다.
+- **값과 규칙은 3.5 m 판과 같습니다** (`sched/sched_params.m`; 11-25 모델의 원래 값은 주석). 중앙선·경로는 `path_stage` 블록이 같은 코드로 계산합니다. valid 가 1 이 아니면 `valid_gate` 가 NaN 을 냅니다.
+- 표준영상 7,301프레임에서 시뮬레이션 출력 15개와 Embedded Coder C++ 가 3.5 m 판과 모두 같습니다. 필터 m 코드(`sched/sched_filter_entry.m`)는 `sched/test_sched_filter_entry.m` 으로 MEX 까지 확인했습니다.
+- 모델은 `sched/` 폴더의 함수를 부르므로 **같은 폴더에 두고 여세요.** 다시 만들려면 `make_sched_model`.
+
 ## 3.5 m 판 주의
 
 - 좌우 선만 3.5 m 앞에서 후처리하고, **중앙선·경로는 원래 좌표에서** 만듭니다 (2026-12-09 수정). 이전 판은 경로까지 3.5 m 앞에서 계산해 경로 방향(C1)과 X=0 값이 크게 튀었으니 쓰지 마세요.
