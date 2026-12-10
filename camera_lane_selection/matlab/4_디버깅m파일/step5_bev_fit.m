@@ -1,4 +1,5 @@
 function step5_bev_fit(frames, root, varargin)
+% 최신화: 2026-12-07 23:54 — 단계별 디버깅 5단계 (RANSAC·피팅)
 % STEP5_BEV_FIT  [2단계-③④⑤ 후보 차선] 후보 점에서 순차 RANSAC 으로 차선을 최대 8개 찾고 검증 → 후보 목록 → (12-07) 한쪽만 잡히면 0.3 재탐색
 %   (lane_cand 'ransac'→'fit'→'validate'→'collect'→'retry' 그대로 = lane_cand('run') 과 같은 결과).
 %   = lane_cand('run') 과 같은 결과. 차선 Y = a0 + a1 X + a2 X^2 + a3 X^3 (X 전방, Y 왼쪽 +, m).

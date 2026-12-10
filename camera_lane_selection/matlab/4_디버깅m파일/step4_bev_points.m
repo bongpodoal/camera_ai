@@ -1,4 +1,5 @@
 function step4_bev_points(frames, root, varargin)
+% 최신화: 2026-12-07 22:59 — 단계별 디버깅 4단계 (후보 점)
 % STEP4_BEV_POINTS  [2단계-② 후보 점] BEV 확률 > 0.5 인 행별 선분 중심을 후보 점으로 (lane_cand('points') 그대로).
 %   행 간격 0.08 m · 도색 폭 0.03~0.45 m · 같은 행 0.35 m 안 두 선분은 차량 축에서 먼 쪽 하나 · 최대 512개.
 %   입력 <root>/03_bev/*_bevprob.png  →  출력 <root>/04_points/

@@ -1,5 +1,6 @@
 function varargout = lane_cand(stage, varargin)
 %#codegen
+% 최신화: 2026-12-08 16:56 — 카메라 피치 2.4 → 0.6도 (12-08 보강)
 % LANE_CAND  차선 후보 생성기 (LaneCand) — 차선 확률맵 → BEV → 후보 점 → 순차 RANSAC 다중 차선 → 후보 다항식. (lane_bev_transform + lane_bev_fit 을 Simulink/C 코드 생성용으로 통합, 1개 m파일)
 %   출력(후보 다항식 8개)은 그대로 스테이트머신(LaneSTD, lane_std_sl)의 입력이 된다.   차량 좌표: X 전방, Y 좌측 (m).  Y = a0 + a1 X + a2 X² + a3 X³
 %   이 파일 하나에 모든 단계가 들어 있다. 첫 인자 stage 로 단계를 고른다 (Simulink 의 각 블록이 단계 하나씩 부름):

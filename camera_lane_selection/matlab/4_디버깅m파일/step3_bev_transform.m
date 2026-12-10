@@ -1,4 +1,5 @@
 function step3_bev_transform(frames, root, varargin)
+% 최신화: 2026-12-07 22:59 — 단계별 디버깅 3단계 (BEV)
 % STEP3_BEV_TRANSFORM  [2단계-① BEV] 차선 확률맵을 위에서 내려다본 지면 격자로 편다 (lane_cand('bev') 그대로).
 %   격자 233x301 = X 2.35~7 m (위쪽이 먼 곳) · Y +3~−3 m (왼쪽이 차량 왼쪽) · 0.02 m/px. 가운데 세로줄(151열) = 차량 축 Y=0.
 %   카메라 높이·피치는 엔진/lane_cand.m 의 cfg_ (H 1.1 m, 피치 2.4°).

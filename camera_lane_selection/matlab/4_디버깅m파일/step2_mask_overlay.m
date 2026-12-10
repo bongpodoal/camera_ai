@@ -1,4 +1,5 @@
 function step2_mask_overlay(frames, root, varargin)
+% 최신화: 2026-12-07 22:59 — 단계별 디버깅 2단계 (확률 합성)
 % STEP2_MASK_OVERLAY  [1단계 확인용] 원본 RGB 위에 차선 확률을 임계값 0.05~0.95(10단계) 무지개색으로 합성한다.
 %   빨강 = 0.05 이상 ... 보라 = 0.95 이상. 다음 단계(lane_cand)는 확률 > 0.5 만 쓴다 (초록~하늘색 이상).
 %   입력 <root>/01_prob/*_rgb.png, *_prob.png  →  출력 <root>/02_overlay/<프레임>.png, _legend.png, _fig_overlay.png

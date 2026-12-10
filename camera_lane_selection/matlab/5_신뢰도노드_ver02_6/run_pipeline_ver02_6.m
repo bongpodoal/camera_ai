@@ -1,4 +1,5 @@
 function R = run_pipeline_ver02_6(nMax, makeVideo)
+% 최신화: 2026-12-10 18:51 — 캐시 키에서 '% 최신화:' 줄 제외 (이전: 2026-12-08 22:55 파이프라인 캐시)
 %RUN_PIPELINE_VER02_6  표준영상 → 앞단(../1_m파일 최신본) → 신뢰도 노드(lane_node_ver02_6.slx) 를 이어서 실행
 %   앞단: lane_perception('prob') → lane_cand('run') → lane_std_core (속도 1.0 m/s · 요 0 · 0.2 s, 팀 적용영상과 같은 값)
 %   결과는 out/ 에 저장: inputs.csv(노드 입력 11개) · result.csv(상태·점수) · state_1.mp4, state_2.mp4
@@ -162,6 +163,7 @@ function s = pick_(a, i), s = char(a(i)); end
 
 function h = md5_(f)
 fid = fopen(f, 'r'); b = fread(fid, inf, '*uint8'); fclose(fid);
+if endsWith(f, '.m'), s = native2unicode(b', 'UTF-8'); b = unicode2native(regexprep(s, '(?m)^%[ \t]*최신화:[^\n]*\n', ''), 'UTF-8')'; end   % '% 최신화:' 줄은 빼고 비교 (날짜만 바꿔도 캐시 유지)
 h = md5b_(b);
 end
 

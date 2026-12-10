@@ -1,4 +1,5 @@
 function step1_mask_extract(src, root, varargin)
+% 최신화: 2026-12-07 23:00 — 단계별 디버깅 1단계 (확률맵 추출)
 % STEP1_MASK_EXTRACT  [1단계 추론] RGB 영상·이미지 → 차선 모델(lane_perception 'prob') → 차선 확률맵 저장.
 %   입력 src : 표준영상 mp4 (파일 하나 또는 셀 배열) · PNG/JPG 폴더 · 이미지 파일 하나.  생략하면 표준영상 2개(000100~007400)
 %              mp4 의 프레임 번호는 파일 이름의 "_000100-003750_" 앞 숫자부터 1씩. 이미지는 이름 끝 숫자.

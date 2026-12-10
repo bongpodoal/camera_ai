@@ -1,4 +1,5 @@
 function varargout = lane_perception(in, varargin)
+% 최신화: 2026-12-07 20:36 — 차선 확률맵 추론 (A-YOLOM 차선 헤드)
 % LANE_PERCEPTION  원본 RGB 한 장 → 모델 추론 → 차선 후보 생성(LaneCand) → 스테이트머신(LaneSTD) → L1/R1 다항식. (모든 과정 통합, 자체 완결 1파일, 모델 내장, 기본 MATLAB 함수만 사용)
 %   이 파일은 build_lane_perception.py 로 생성한다 (모델 추론 = lane_std_beta.m, 후보 생성 = lane_cand.m, 스테이트머신 = lane_std_core.m 의 코드를 그대로 합침). C 코드 생성은 Simulink 모델(lane_cand_sl, lane_std_sl)로 한다.
 %

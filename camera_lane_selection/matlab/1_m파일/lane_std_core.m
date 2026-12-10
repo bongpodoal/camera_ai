@@ -1,5 +1,6 @@
 function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, candP, candXr, candConf, dtIn, speed, yaw)
 %#codegen
+% 최신화: 2026-12-08 18:20 — 12-08 보강 2~5 (WeakConf 0.2·추적 게이트·각도 12도·차 밑 제외) + 가상선 하한
 % LANE_STD_CORE  차선 STD(상태 머신) — Simulink/C 코드 생성용 코어. lane_std_beta2 (선정 + LinConf + 실시간 MinRun) 를 고정 크기·문자열/Map/cell 없이 다시 쓴 것.
 %
 %   한 프레임이 들어올 때마다 한 번 호출(샘플 시간 = 프레임 간격). 상태는 persistent 로 유지.

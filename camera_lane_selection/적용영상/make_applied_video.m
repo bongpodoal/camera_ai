@@ -1,4 +1,5 @@
 function make_applied_video(nMax)
+% 최신화: 2026-12-10 18:51 — 캐시 키에서 '% 최신화:' 줄 제외 (이전: 2026-12-08 16:56 적용영상 스크립트)
 % MAKE_APPLIED_VIDEO  표준영상(camera_ai/표준영상, 교내 1바퀴 100~7400)에 지금 시스템을 state 까지 적용한 영상을 이 폴더에 만든다.
 %   시스템 = camera_lane_selection/matlab/1_m파일: lane_perception('prob') → lane_cand('run') → lane_std_core (12-08 판, 카메라 높이 1.1 m · 피치 0.6도)
 %   후처리(lane_post, 0x320 조향용)는 적용하지 않는다. 속도 1.0 m/s · 헤딩 0 은 임시값.
@@ -52,6 +53,7 @@ end
 
 function k = key_(f)                                                                 % 파일이 바뀌었는지 판단: 파일 내용의 MD5 (수정 시각이 바뀌어도 내용이 같으면 같은 키)
     fid = fopen(f, 'r'); b = fread(fid, inf, '*uint8'); fclose(fid);
+    s = native2unicode(b', 'UTF-8'); b = unicode2native(regexprep(s, '(?m)^%[ \t]*최신화:[^\n]*\n', ''), 'UTF-8')';   % '% 최신화:' 줄은 빼고 비교 (날짜만 바꿔도 캐시 유지)
     md = java.security.MessageDigest.getInstance('MD5'); h = typecast(md.digest(b), 'uint8');
     [~, nm, ex] = fileparts(f); k = [nm ex ':' lower(reshape(dec2hex(h)', 1, []))];
 end

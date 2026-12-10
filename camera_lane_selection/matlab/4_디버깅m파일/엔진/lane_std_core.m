@@ -1,5 +1,6 @@
 function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, candP, candXr, candConf, dtIn, speed, yaw)
 %#codegen
+% 최신화: 2026-12-08 18:20 — 12-08 보강 2~5 (WeakConf 0.2·추적 게이트·각도 12도·차 밑 제외) + 가상선 하한
 % LANE_STD_CORE  차선 STD(상태 머신) — Simulink/C 코드 생성용 코어. lane_std_beta2 (선정 + LinConf + 실시간 MinRun) 를 고정 크기·문자열/Map/cell 없이 다시 쓴 것.
 %
 %   한 프레임이 들어올 때마다 한 번 호출(샘플 시간 = 프레임 간격). 상태는 persistent 로 유지.
@@ -44,6 +45,13 @@ function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, c
 %     (8) 출력 제한: |a0| > 2.75 m (OutMax) 선은 출력 안 함
 %     (9) 가상선에서 이어진 선은 추정 유지(src 4)여도 가상선(점선)으로 둠
 %     (10) 폭 초기화: W 가 100프레임(WReset, 20 s) 넘게 갱신되지 않으면 초기값 Wnom 으로 되돌림. Wnom 3.5 → 3.0 m (12-07, 시작 폭도 같음)
+%   12-08 변경 (분석_20261208 보강안 2~5, 교수님 지시로 1번 '후보 2차 제한' 은 제외):
+%     (11) 카메라 피치 2.4 → 0.6도 (lane_cand) · (12) WeakConf 0.25 → 0.2
+%     (13) 추적 게이트: 직전 실측 자기 선 예측과 평균 0.3 m(TGate) 안이면 약한 후보(신뢰도 ≥ 0.12, 길이 ≥ 1.5 m)도 받음
+%     (14) X = 3 m 각도 12도(MaxAng) 넘는 후보 버림(추적 선 포함) · 차 밑 |Y(3 m)| < 0.9 m(MinOff) 후보 버림(추적 선 제외)
+%   12-08 v2 (적용영상 검토 4-4 의 1~3, v1 백업 ../00_백업/20261208_v1_보강2-5):
+%     (15) 가상선 하한: |a0| < 0.9 m(VMin) 또는 반대편이면 반대편 실측 선과 대칭 위치로
+%     (16) 각도 > 8도(AngSoft) 후보는 직전 자기 선과 각도 차 ≤ 8도(AngDiff) 일 때만 · (17) 유지 선도 각도 12도 검사(HoldAng) — 16·17 은 시험 후 끔 (설정값으로 켬)
 %   위의 11-25 · 12-06 설명 중 (1)~(9) 와 다른 값은 옛 문구. 상세: ~/Desktop/state_node_셀렉션_로직_정리.txt 8절
     NMAX = 8; MAXQ = 3; MAXH = 8; cfg = cfg_();
     persistent lv yawPrev
@@ -99,7 +107,8 @@ function cfg = cfg_()
         'HoldMax', 10, 'SlopeBlend', 0.8, 'GapTol', 0.3, 'MinRun', 1, ...
         'A0Gate', 0, 'A1Gate', 0, 'A0Abs', 1e6, 'A0HoldMax', 10, ...  실측 선 변화 제한(11-25): a0 가 직전 선과 0.5 m 이상(11-25 에 1 → 0.5) 다르면 직전 선 유지, 0.5 m 이상 차이가 10프레임(2 s, 11-25 에 1 → 2 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
         'VGate', 0.1, 'GateWarm', 50, 'RangeMax', 1e6, 'RangeHold', 5, ...
-        'WeakConf', 0.25, 'WeakSpan', 2.5, 'StrongConf', 0.25, 'StrongSpan', 3.0, ...
+        'WeakConf', 0.2, 'WeakSpan', 2.5, 'TGate', 0.3, 'TGConf', 0.12, 'TGSpan', 1.5, 'MaxAng', 12, 'MinOff', 0.9, 'VMin', 0.9, 'AngDiff', inf, 'AngSoft', 8, 'HoldAng', 0, ...   (12-08 v2) VMin: 가상선 하한 · AngDiff·AngSoft: 각도 > AngSoft 후보는 직전 자기 선과 각도 차 ≤ AngDiff (inf = 끔, 시험값 8) · HoldAng: 유지 선도 MaxAng 검사 (0 = 끔, 시험값 1) — 2·3 은 시험 결과 효과 없어 끔 (분석_20261208/5_보강1-3_결과.md) · (12-08) WeakConf 0.25 → 0.2 · TGate·TGConf·TGSpan: 추적 게이트 · MaxAng: X = 3 m 각도 제한(도) · MinOff: 차 밑(|Y(3 m)| < 0.9 m) 제외
+        'StrongConf', 0.25, 'StrongSpan', 3.0, ...
         'BothMax', 5, 'HoldOwnN', 5, 'VRate', 0.1, 'WConf', 0.2, 'WSpan', 2.5, 'WMinN', 5, 'WTol', 0.6, 'OldMax', 5, 'VMinOff', 1.2, 'ParAng', 15, 'OutMax', 2.75, 'WReset', 100);   % (12-06 v2) BothMax: 두 선 모두 실측 아님 최대 5프레임(1 s) · HoldOwnN: 실측 뒤 5프레임 안이면 가상선 대신 자기 선 예측 · VRate: 가상선 a0 프레임당 최대 이동(m) · WConf·WSpan·WMinN: 폭 학습 조건·최소 개수 · WTol: 짝 선 폭 허용차(m) · OldMax: 마지막 실측 선(옛 선)은 실측 뒤 이 프레임 수(5 = 1 s) 안일 때만 가상선 대신 씀 · VMinOff: 단, 가상선이 차 중심 1.2 m 안쪽이고 옛 선은 바깥이면 오래돼도 옛 선   % (12-06 수정 3) 신뢰도 < WeakConf 또는 길이 < WeakSpan 후보는 버림 · (12-06 수정 2) 가상선에서 이어진 선이면 신뢰도 ≥ StrongConf · 길이 ≥ StrongSpan 실측 후보는 a0 변화 제한 없이 받음   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
 end
 function n = srcnum_(s), if s == 1 || s == 2, n = 1; elseif s == 4, n = 2; else, n = 0; end, end   % 내부 src: 0 없음 1 measured 2 fused 3 virtual 4 predicted
@@ -133,7 +142,27 @@ end
 % ================================================================ 한 프레임: 후보 → LinConf → (제외) → 선정
 function [res, S] = frame_(cands, nC, f, S, prevFr, dt, vEgo, dpsi, exL, exR, cfg)
     Cl = repmat(ln0_(), 8, 1); m0 = 0;                                               % (12-06 수정 3) 짧거나(WeakSpan 미만) 신뢰도 낮은(WeakConf 미만) 후보는 실측(H)으로 받지 않도록 버림
-    for q = 1:nC, if cands(q).conf >= cfg.WeakConf && (cands(q).xr(2) - cands(q).xr(1)) >= cfg.WeakSpan, m0 = m0 + 1; Cl(m0) = cands(q); end, end
+    pL = ln0_(); pR = ln0_();                                                        % (12-08) 추적 게이트: 직전 프레임 자기 선(HoldOwnN 프레임 안에 실측된 것)을 자차 운동만큼 옮긴 예측
+    if S.v && isfinite(prevFr) && f - prevFr == 1
+        dx = vEgo * dt * cos(dpsi / 2); dy = vEgo * dt * sin(dpsi / 2);
+        if S.L.v && ~S.vL && S.kL < cfg.HoldOwnN, pL = move_(S.L, dx, dy, dpsi); end
+        if S.R.v && ~S.vR && S.kR < cfg.HoldOwnN, pR = move_(S.R, dx, dy, dpsi); end
+    end
+    for q = 1:nC
+        sp = cands(q).xr(2) - cands(q).xr(1); strong = cands(q).conf >= cfg.WeakConf && sp >= cfg.WeakSpan;
+        trk = false;                                                                 % (12-08) 약한 후보라도 신뢰도 ≥ TGConf · 길이 ≥ TGSpan 이고 예측 선과 평균 TGate m 안이면 받음
+        if cfg.TGate > 0 && cands(q).conf >= cfg.TGConf && sp >= cfg.TGSpan
+            dL = dev_(cands(q), pL); dR = dev_(cands(q), pR); trk = (pL.v && ~isnan(dL) && dL < cfg.TGate) || (pR.v && ~isnan(dR) && dR < cfg.TGate);
+        end
+        y3 = ev_(cands(q), 3); a3 = atand(cands(q).p(2) + 6 * cands(q).p(3) + 27 * cands(q).p(4));
+        if abs(a3) > cfg.MaxAng, strong = false; trk = false; end                     % (12-08) X = 3 m 에서 진행 방향과 MaxAng 도 넘게 꺾인 후보는 버림 (추적 선 포함: 마름모·가로선·회전 중 오검출)
+        if isfinite(cfg.AngDiff)                                                      % (12-08 v2 보강 2) 각도가 AngSoft 도 넘는 후보는 같은 쪽 직전 자기 선 예측과 각도 차가 AngDiff 도 이하일 때만 (마름모·화살표 대책)
+            pp = pR; if y3 > 0, pp = pL; end
+            if pp.v && abs(a3) > cfg.AngSoft && abs(a3 - a3_(pp)) > cfg.AngDiff, strong = false; trk = false; end
+        end
+        if ~trk && abs(y3) < cfg.MinOff, strong = false; end                          % (12-08) 차 밑(X = 3 m 에서 |Y| < MinOff) 후보는 버림 (추적 선은 예외)
+        if strong || trk, m0 = m0 + 1; Cl(m0) = cands(q); end
+    end
     nC = m0;
     for q = 1:nC                                                                     % LinConf: 신뢰도 낮은 후보는 곡률을 버리고 직선으로 다시 피팅
         if Cl(q).conf < cfg.LinConf && (abs(Cl(q).p(3)) > 0 || abs(Cl(q).p(4)) > 0)
@@ -213,6 +242,12 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
     % [시험 12-07] 가상선 a0 이동 제한(VRate) 끔: 가상선은 반대편 선의 완전한 평행 이동
     if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0, FL.p = [FR.p(1) + Wprev, FR.p(2:4)]; end   % [시험 12-07] 가상선 = 반대편 실선(실측·추정)의 완전한 평행 이동: a0 = 반대편 a0 ± 기억 폭 W, a1~a3 = 반대편, 무조건 (a1 만 맞추면 a1·a2 보상 때문에 흔들림)
     if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0, FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; end
+    if cfg.HoldAng                                                                   % (12-08 v2 보강 3) 유지 선(내부 4)이 X = 3 m 에서 MaxAng 도 넘게 꺾였으면 반대편 실측 선의 평행 가상선으로
+        if srcL == 4 && FL.v && abs(a3_(FL)) > cfg.MaxAng && FR.v && (srcR == 1 || srcR == 2), FL.p = [FR.p(1) + Wprev, FR.p(2:4)]; srcL = 3; end
+        if srcR == 4 && FR.v && abs(a3_(FR)) > cfg.MaxAng && FL.v && (srcL == 1 || srcL == 2), FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; srcR = 3; end
+    end
+    if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0 && FL.p(1) < cfg.VMin, FL.p(1) = max(-FR.p(1), cfg.VMin); end    % (12-08 v2 보강 1) 가상선 하한: 가상선이 차 반폭(VMin 0.9 m) 안쪽이나 반대편이면
+    if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0 && FR.p(1) > -cfg.VMin, FR.p(1) = min(-FL.p(1), -cfg.VMin); end  %   반대편 실측 선과 차 중심 대칭 위치로 (차가 차로 가운데 있다고 봄)
     mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
     if ~(mL1 && mR1), Wh(20) = 0; end   % [시험 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
     if Wh(18) > 0, Wh(19) = 0; else, Wh(19) = Wh(19) + 1; end, Wh(18) = 0;          % [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번 프레임 갱신 표시)
@@ -227,6 +262,7 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
 end
 
 % ================================================================ (12-06 v2 방안 5) 차로 폭: 양쪽 모두 믿을 만한 실측(신뢰도 ≥ WConf · 길이 ≥ WSpan)일 때만 기록, 최근 20개 중앙값
+function a = a3_(l), a = atand(l.p(2) + 6 * l.p(3) + 27 * l.p(4)); end   % (12-08 v2) X = 3 m 각도(도)
 function a = ang_(l), x = 4.5; a = atand(l.p(2) + 2 * l.p(3) * x + 3 * l.p(4) * x ^ 2); end   % [시험 12-07] X = 4.5 m 에서 선 각도(도)
 
 function [W, Wh, nW] = wupd_(W, Wm, Wh, nW, CL, CR, Sv, Wprev, cfg) %#ok<INUSD>   % [시험 폭 갱신 단순화] 양쪽 선이 모두 실측인 프레임이 5프레임 이상 연속이면 최근 5프레임 폭 평균으로 W 갱신 (신뢰도·길이·폭 범위 조건 없음). Wh(1:5) = 최근 폭, Wh(20) = 연속 프레임 수
