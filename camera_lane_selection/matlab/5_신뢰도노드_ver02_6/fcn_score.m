@@ -4,11 +4,11 @@ function [score_raw, cond_row, hh, oneh, geo, lc] = signals_and_score(frame, val
 %   cp: 후보 계수 32 (후보 8 × 4) · xr: 후보 X 범위 16 (min,max) · cf: 후보 conf 8
 %   V : 점수표 162 (48 좌우 상태 + 110 신호 조건 + 4 폭 조건, 101 = 안 씀) · GEO: 방향 어긋남 조건 표시
 %   cond_row: 점수를 정한 조건의 행 번호
-persistent runSig runSoft runHard keyPrev keyCnt holdCnt hist histN prevFrame prevPath5 prevYL prevYR cBuf step
+persistent runSig runSoft runHard keyPrev keyCnt holdCnt hist histN prevFrame prevPath5 prevYL prevYR cBuf step lcRun
 if isempty(step)
     runSig = zeros(110, 1); runSoft = 0; runHard = 0; keyPrev = -1; keyCnt = 0; holdCnt = 0;
     hist = zeros(20, 1); histN = 0; prevFrame = NaN; prevPath5 = NaN; prevYL = NaN; prevYR = NaN;
-    cBuf = NaN(10, 1); step = 0;
+    cBuf = NaN(10, 1); step = 0; lcRun = 0;
 end
 step = step + 1;
 isValid = valid == 1;
@@ -210,6 +210,10 @@ if step > 10 && isValid && isfinite(c) && isfinite(old)
     lc = abs(c) >= 0.5 && sign(dc) == sign(c) && abs(dc) >= 0.25;
 end
 cBuf(1:9) = cBuf(2:10); cBuf(10) = c;
+% 한 프레임짜리 흔들림은 차선 변경으로 보지 않음: 조건이 LC_N 프레임 연속일 때만 인정 (2026-12-10)
+LC_N = 2;
+if lc, lcRun = min(lcRun + 1, LC_N); else, lcRun = 0; end
+lc = lcRun >= LC_N;
 
     function push(isGood, mask, a, b)
         idx = idx + 1;
