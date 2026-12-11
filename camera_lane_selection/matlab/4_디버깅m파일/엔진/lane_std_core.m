@@ -1,6 +1,6 @@
 function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, candP, candXr, candConf, dtIn, speed, yaw)
 %#codegen
-% 최신화: 2026-12-08 18:20 — 12-08 보강 2~5 (WeakConf 0.2·추적 게이트·각도 12도·차 밑 제외) + 가상선 하한
+% 최신화: 2026-12-11 00:11 — 대칭 가상선 폭 상한 W+0.5 m (VMinCap) — 4714~ 폭 4.3~5.2 m 벌어짐 제거
 % LANE_STD_CORE  차선 STD(상태 머신) — Simulink/C 코드 생성용 코어. lane_std_beta2 (선정 + LinConf + 실시간 MinRun) 를 고정 크기·문자열/Map/cell 없이 다시 쓴 것.
 %
 %   한 프레임이 들어올 때마다 한 번 호출(샘플 시간 = 프레임 간격). 상태는 persistent 로 유지.
@@ -51,6 +51,10 @@ function [valid, frame, srcL, srcR, tl, tr, W] = lane_std_core(frameIn, nCand, c
 %     (14) X = 3 m 각도 12도(MaxAng) 넘는 후보 버림(추적 선 포함) · 차 밑 |Y(3 m)| < 0.9 m(MinOff) 후보 버림(추적 선 제외)
 %   12-08 v2 (적용영상 검토 4-4 의 1~3, v1 백업 ../00_백업/20261208_v1_보강2-5):
 %     (15) 가상선 하한: |a0| < 0.9 m(VMin) 또는 반대편이면 반대편 실측 선과 대칭 위치로
+%     (16) [12-10 B안] 가상선 하한 이력: 직전 프레임에 대칭을 썼으면 기준 VMin + VMinHys(0.5 m) 까지 대칭 유지
+%     (19) [12-11] 대칭 가상선 폭 상한: 대칭으로 그린 두 선 간격(X = 3 m)이 W + VMinCap(0.5 m) 넘으면 그 폭으로 제한 (차가 한쪽에 붙어 갈 때 폭 4.3~5.2 m 로 벌어지던 것, 4714~4809)
+%     (18) [12-10] 추적 게이트 각도: 예측선과 X = 3 m 각도 차 ≤ TGAng(10도)
+%     (17) [12-10 1안] 대칭 위치를 X = VMinX(3 m) 에서 맞춤 (a0 는 늘여 그린 값이라 곡률 잡음에 흔들림 → 대칭 가상선이 두 배로 흔들리던 것, 4064~4150)
 %     (16) 각도 > 8도(AngSoft) 후보는 직전 자기 선과 각도 차 ≤ 8도(AngDiff) 일 때만 · (17) 유지 선도 각도 12도 검사(HoldAng) — 16·17 은 시험 후 끔 (설정값으로 켬)
 %   위의 11-25 · 12-06 설명 중 (1)~(9) 와 다른 값은 옛 문구. 상세: ~/Desktop/state_node_셀렉션_로직_정리.txt 8절
     NMAX = 8; MAXQ = 3; MAXH = 8; cfg = cfg_();
@@ -107,7 +111,7 @@ function cfg = cfg_()
         'HoldMax', 10, 'SlopeBlend', 0.8, 'GapTol', 0.3, 'MinRun', 1, ...
         'A0Gate', 0, 'A1Gate', 0, 'A0Abs', 1e6, 'A0HoldMax', 10, ...  실측 선 변화 제한(11-25): a0 가 직전 선과 0.5 m 이상(11-25 에 1 → 0.5) 다르면 직전 선 유지, 0.5 m 이상 차이가 10프레임(2 s, 11-25 에 1 → 2 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
         'VGate', 0.1, 'GateWarm', 50, 'RangeMax', 1e6, 'RangeHold', 5, ...
-        'WeakConf', 0.2, 'WeakSpan', 2.5, 'TGate', 0.3, 'TGConf', 0.12, 'TGSpan', 1.5, 'MaxAng', 12, 'MinOff', 0.9, 'VMin', 0.9, 'AngDiff', inf, 'AngSoft', 8, 'HoldAng', 0, ...   (12-08 v2) VMin: 가상선 하한 · AngDiff·AngSoft: 각도 > AngSoft 후보는 직전 자기 선과 각도 차 ≤ AngDiff (inf = 끔, 시험값 8) · HoldAng: 유지 선도 MaxAng 검사 (0 = 끔, 시험값 1) — 2·3 은 시험 결과 효과 없어 끔 (분석_20261208/5_보강1-3_결과.md) · (12-08) WeakConf 0.25 → 0.2 · TGate·TGConf·TGSpan: 추적 게이트 · MaxAng: X = 3 m 각도 제한(도) · MinOff: 차 밑(|Y(3 m)| < 0.9 m) 제외
+        'WeakConf', 0.2, 'WeakSpan', 2.5, 'TGate', 0.3, 'TGConf', 0.12, 'TGSpan', 1.5, 'TGAng', 10, 'MaxAng', 12, 'MinOff', 0.9, 'VMin', 0.9, 'VMinHys', 0.5, 'VMinX', 3, 'VMinCap', 0.5, 'AngDiff', inf, 'AngSoft', 8, 'HoldAng', 0, ...   (12-08 v2) VMin: 가상선 하한 · AngDiff·AngSoft: 각도 > AngSoft 후보는 직전 자기 선과 각도 차 ≤ AngDiff (inf = 끔, 시험값 8) · HoldAng: 유지 선도 MaxAng 검사 (0 = 끔, 시험값 1) — 2·3 은 시험 결과 효과 없어 끔 (분석_20261208/5_보강1-3_결과.md) · (12-08) WeakConf 0.25 → 0.2 · TGate·TGConf·TGSpan: 추적 게이트 · MaxAng: X = 3 m 각도 제한(도) · MinOff: 차 밑(|Y(3 m)| < 0.9 m) 제외
         'StrongConf', 0.25, 'StrongSpan', 3.0, ...
         'BothMax', 5, 'HoldOwnN', 5, 'VRate', 0.1, 'WConf', 0.2, 'WSpan', 2.5, 'WMinN', 5, 'WTol', 0.6, 'OldMax', 5, 'VMinOff', 1.2, 'ParAng', 15, 'OutMax', 2.75, 'WReset', 100);   % (12-06 v2) BothMax: 두 선 모두 실측 아님 최대 5프레임(1 s) · HoldOwnN: 실측 뒤 5프레임 안이면 가상선 대신 자기 선 예측 · VRate: 가상선 a0 프레임당 최대 이동(m) · WConf·WSpan·WMinN: 폭 학습 조건·최소 개수 · WTol: 짝 선 폭 허용차(m) · OldMax: 마지막 실측 선(옛 선)은 실측 뒤 이 프레임 수(5 = 1 s) 안일 때만 가상선 대신 씀 · VMinOff: 단, 가상선이 차 중심 1.2 m 안쪽이고 옛 선은 바깥이면 오래돼도 옛 선   % (12-06 수정 3) 신뢰도 < WeakConf 또는 길이 < WeakSpan 후보는 버림 · (12-06 수정 2) 가상선에서 이어진 선이면 신뢰도 ≥ StrongConf · 길이 ≥ StrongSpan 실측 후보는 a0 변화 제한 없이 받음   % RangeMax·RangeHold(11-25): 실측 선 a0 가 왼쪽 0~3 m · 오른쪽 −3~0 m(11-25 에 4 → 3) 밖이면 5프레임(1 s) 대기, 그 뒤에도 밖이면 인정   % 가상선 조건(11-25): 가상선 a0 가 마지막 실측 선보다 10% 넘게 다르면 그 실측 선 유지(횟수 제한 없음), 시작·초기화 후 처음 50프레임은 검사 안 함   % 실측 선 변화 제한(11-25 변경): 직전 선과 a0 가 A0Abs 1 m 이상 다르면 직전 선 유지, 1 m 이상 차이가 A0HoldMax 5프레임(1 s) 넘게 계속되면 새 선 인정 (A0Gate·A1Gate = 0 끔)
 end
@@ -117,7 +121,7 @@ function a = wrap180_(a), a = mod(a + 180, 360) - 180; end
 % ================================================================ 자료형 (선 = v 유효, p 계수, xr 범위, conf, id 후보 번호)
 function l = ln0_(), l = struct('v', false, 'p', zeros(1, 4), 'xr', zeros(1, 2), 'conf', 0, 'id', 0); end
 function l = mkln_(p, xr, conf, id), l = struct('v', true, 'p', [p(1) p(2) p(3) p(4)], 'xr', [xr(1) xr(2)], 'conf', conf, 'id', id); end
-function S = S0_(cfg), S = struct('v', false, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'coast', 0, 'conf', 0, 'vL', false, 'vR', false, 'hL', 0, 'hR', 0, 'gL', 0, 'gR', 0, 'mL', ln0_(), 'mR', ln0_(), 'nF', 0, 'cL', 0, 'cR', 0, 'fL', false, 'fR', false, 'kL', 99, 'kR', 99, 'Wh', zeros(1, 20), 'nW', 0, 'bN', 0); end   % (12-06 v2) kL·kR 마지막 실측 뒤 프레임 수, Wh·nW 폭 기록(최근 20개), bN 두 선 모두 실측 아닌 연속 프레임 수   % fL·fR(12-06 수정 2): 지금 선이 가상선에서 이어진 것(실측 근거 없음)
+function S = S0_(cfg), S = struct('v', false, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'coast', 0, 'conf', 0, 'vL', false, 'vR', false, 'hL', 0, 'hR', 0, 'gL', 0, 'gR', 0, 'mL', ln0_(), 'mR', ln0_(), 'nF', 0, 'cL', 0, 'cR', 0, 'fL', false, 'fR', false, 'kL', 99, 'kR', 99, 'Wh', zeros(1, 20), 'nW', 0, 'bN', 0, 'mvL', false, 'mvR', false); end   % (12-06 v2) kL·kR 마지막 실측 뒤 프레임 수, Wh·nW 폭 기록(최근 20개), bN 두 선 모두 실측 아닌 연속 프레임 수   % fL·fR(12-06 수정 2): 지금 선이 가상선에서 이어진 것(실측 근거 없음)
 function r = res0_(cfg), r = struct('state', 5, 'srcL', 0, 'srcR', 0, 'L', ln0_(), 'R', ln0_(), 'W', cfg.Wnom, 'conf', 0, 'lid', 0, 'rid', 0); end
 function lv = lv0_(cfg)
     q = struct('C', repmat(ln0_(), 8, 1), 'nC', 0, 'frame', 0, 'dt', 0.2, 'v', 1, 'dpsi', 0);
@@ -152,7 +156,7 @@ function [res, S] = frame_(cands, nC, f, S, prevFr, dt, vEgo, dpsi, exL, exR, cf
         sp = cands(q).xr(2) - cands(q).xr(1); strong = cands(q).conf >= cfg.WeakConf && sp >= cfg.WeakSpan;
         trk = false;                                                                 % (12-08) 약한 후보라도 신뢰도 ≥ TGConf · 길이 ≥ TGSpan 이고 예측 선과 평균 TGate m 안이면 받음
         if cfg.TGate > 0 && cands(q).conf >= cfg.TGConf && sp >= cfg.TGSpan
-            dL = dev_(cands(q), pL); dR = dev_(cands(q), pR); trk = (pL.v && ~isnan(dL) && dL < cfg.TGate) || (pR.v && ~isnan(dR) && dR < cfg.TGate);
+            dL = dev_(cands(q), pL); dR = dev_(cands(q), pR); trk = (pL.v && ~isnan(dL) && dL < cfg.TGate && abs(a3_(cands(q)) - a3_(pL)) <= cfg.TGAng) || (pR.v && ~isnan(dR) && dR < cfg.TGate && abs(a3_(cands(q)) - a3_(pR)) <= cfg.TGAng);   % (12-10) TGAng: 예측선과 X = 3 m 각도 차 10도 이하일 때만 (기울어진 약한 후보가 연달아 들어와 기울기가 커지던 것, 4254·4256)
         end
         y3 = ev_(cands(q), 3); a3 = atand(cands(q).p(2) + 6 * cands(q).p(3) + 27 * cands(q).p(4));
         if abs(a3) > cfg.MaxAng, strong = false; trk = false; end                     % (12-08) X = 3 m 에서 진행 방향과 MaxAng 도 넘게 꺾인 후보는 버림 (추적 선 포함: 마름모·가로선·회전 중 오검출)
@@ -246,8 +250,9 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
         if srcL == 4 && FL.v && abs(a3_(FL)) > cfg.MaxAng && FR.v && (srcR == 1 || srcR == 2), FL.p = [FR.p(1) + Wprev, FR.p(2:4)]; srcL = 3; end
         if srcR == 4 && FR.v && abs(a3_(FR)) > cfg.MaxAng && FL.v && (srcL == 1 || srcL == 2), FR.p = [FL.p(1) - Wprev, FL.p(2:4)]; srcR = 3; end
     end
-    if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0 && FL.p(1) < cfg.VMin, FL.p(1) = max(-FR.p(1), cfg.VMin); end    % (12-08 v2 보강 1) 가상선 하한: 가상선이 차 반폭(VMin 0.9 m) 안쪽이나 반대편이면
-    if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0 && FR.p(1) > -cfg.VMin, FR.p(1) = min(-FL.p(1), -cfg.VMin); end  %   반대편 실측 선과 차 중심 대칭 위치로 (차가 차로 가운데 있다고 봄)
+    qL = cfg.VMin + cfg.VMinHys * double(S.v && S.mvL); qR = cfg.VMin + cfg.VMinHys * double(S.v && S.mvR); mvL1 = false; mvR1 = false;   % (12-10 B안) 이력: 직전 프레임에 대칭을 썼으면 기준을 VMinHys(0.5 m) 넓혀 계속 대칭 (L = W − 0.9 부근에서 평행 이동 ↔ 대칭이 프레임마다 바뀌며 1.2 m 튀는 것 방지, 4149~4197)
+    if srcL == 3 && FL.v && FR.v && srcR ~= 3 && srcR ~= 0 && FL.p(1) < qL, FL.p(1) = max(min(-ev_(FR, cfg.VMinX), ev_(FR, cfg.VMinX) + Wprev + cfg.VMinCap) - (ev_(FL, cfg.VMinX) - FL.p(1)), cfg.VMin); mvL1 = true; end    % (12-08 v2 보강 1) 가상선 하한: 가상선이 차 반폭(VMin 0.9 m) 안쪽이나 반대편이면
+    if srcR == 3 && FL.v && FR.v && srcL ~= 3 && srcL ~= 0 && FR.p(1) > -qR, FR.p(1) = min(max(-ev_(FL, cfg.VMinX), ev_(FL, cfg.VMinX) - Wprev - cfg.VMinCap) - (ev_(FR, cfg.VMinX) - FR.p(1)), -cfg.VMin); mvR1 = true; end   % (12-10 1안) 대칭 기준을 X = 0(점 없는 곳까지 늘인 a0) 대신 X = VMinX(3 m, 점이 있는 곳)에서: 가상선 Y(3) = −반대편 Y(3)  %   반대편 실측 선과 차 중심 대칭 위치로 (차가 차로 가운데 있다고 봄)
     mL1 = srcL == 1 || srcL == 2; mR1 = srcR == 1 || srcR == 2;
     if ~(mL1 && mR1), Wh(20) = 0; end   % [시험 폭 갱신] 양쪽 실측이 끊기면 연속 프레임 수 0
     if Wh(18) > 0, Wh(19) = 0; else, Wh(19) = Wh(19) + 1; end, Wh(18) = 0;          % [12-07 폭 초기화] Wh(19) = 마지막 W 갱신 뒤 프레임 수 (Wh(18) = 이번 프레임 갱신 표시)
@@ -257,7 +262,7 @@ function [res, S] = select_(Cl, nC, f, S, prevFr, dt, vEgo, dpsi, cfg)
     if bN1 > cfg.BothMax, FL = ln0_(); FR = ln0_(); srcL = 0; srcR = 0; bN1 = 0; end    %   BothMax(5프레임 = 1 s) 넘으면 차선 없음
     nmL = S.mL; nmR = S.mR; if srcL == 1 || srcL == 2, nmL = FL; end, if srcR == 1 || srcR == 2, nmR = FR; end   % 마지막 실측 선 기억 (가상선·예측·유지 선은 제외, 차선이 끊겨도 남음)
     fL1 = srcL == 3 || (srcL == 4 && fL0); fR1 = srcR == 3 || (srcR == 4 && fR0);        % (12-06 수정 2) 가상선(3)이면 표시, 실측(1·2)이 들어오면 지움, 예측·유지(4)는 이어감
-    if ~FL.v, S = S0_(cfg); S.W = W; S.mL = nmL; S.mR = nmR; S.nF = nF; S.cL = cL1; S.cR = cR1; S.kL = kL1; S.kR = kR1; S.Wh = Wh; S.nW = nW; else, S = struct('v', true, 'L', FL, 'R', FR, 'W', W, 'coast', coast, 'conf', conf, 'vL', srcL == 3, 'vR', srcR == 3, 'hL', hL, 'hR', hR, 'gL', gL0, 'gR', gR0, 'mL', nmL, 'mR', nmR, 'nF', nF, 'cL', cL1, 'cR', cR1, 'fL', fL1, 'fR', fR1, 'kL', kL1, 'kR', kR1, 'Wh', Wh, 'nW', nW, 'bN', bN1); end
+    if ~FL.v, S = S0_(cfg); S.W = W; S.mL = nmL; S.mR = nmR; S.nF = nF; S.cL = cL1; S.cR = cR1; S.kL = kL1; S.kR = kR1; S.Wh = Wh; S.nW = nW; else, S = struct('v', true, 'L', FL, 'R', FR, 'W', W, 'coast', coast, 'conf', conf, 'vL', srcL == 3, 'vR', srcR == 3, 'hL', hL, 'hR', hR, 'gL', gL0, 'gR', gR0, 'mL', nmL, 'mR', nmR, 'nF', nF, 'cL', cL1, 'cR', cR1, 'fL', fL1, 'fR', fR1, 'kL', kL1, 'kR', kR1, 'Wh', Wh, 'nW', nW, 'bN', bN1, 'mvL', mvL1, 'mvR', mvR1); end
     res = struct('state', state, 'srcL', srcL, 'srcR', srcR, 'L', FL, 'R', FR, 'W', W, 'conf', conf, 'lid', lid, 'rid', rid);
 end
 
