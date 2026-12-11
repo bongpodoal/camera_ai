@@ -1,6 +1,6 @@
 function [S, Wk] = lp_shape(S, Wk, in, P)
 %#codegen
-% [노드 ShapeFilter] C1~C3 모양 필터(차선별 독립): 자기 H 차선 먼저, 보이지 않는 차선은 반대쪽 T7 원래 모양을 한 번 섞음. 계수별 과거 비중(보일 때 0.4/0.7/0.8, 안 보일 때 0.6), 회복 가중치.
+% [노드 ShapeFilter] C1~C3 모양 필터(차선별 독립): 자기 H 차선 먼저, 보이지 않는 차선은 반대쪽 T7 원래 모양을 한 번 섞음. 계수별 과거 비중(보일 때 직선 0.4 · 곡선 0.3, 안 보일 때 0.6), 회복 가중치.
     f = Wk.f;  ty = Wk.ty;  newSt = Wk.newSt;
     own = [in.tl(2:4); in.tr(2:4)];
     sS = S.sS;  sSt = S.sSt;  sUn = S.sUn;  sRc = S.sRc;  sHold = S.sHold;
@@ -44,7 +44,8 @@ function [S, Wk] = lp_shape(S, Wk, in, P)
             for k = 1:3
                 if t == 1 || t == 3
                     if p == 1 || p == 3
-                        if t == 1, ak = P.ShapePastVisible(k); else, ak = P.ShapePastVirtual(k); end
+                        rd = 1 + (in.road == 1);
+                        if t == 1, ak = P.PastVisReal(rd, k + 1); else, ak = P.PastVisVirtual(rd, k + 1); end
                         if sRc(s) > 0, ak = P.RecA; end
                     else
                         ak = P.RecA;

@@ -10,6 +10,7 @@ function [S, out] = lane_post_step_cg(S, in, P)
 %          frame  프레임 번호                      dtIn  실제 프레임 간격(초, 모르면 NaN -> 프레임 번호 차이 / FPS)
 %          srcL, srcR  T7 차선 출처 코드: 1 실제 검출(measured/fused) · 2 추정(predicted) · 0 그 외(virtual·없음)
 %          tl, tr  1x4  T7 왼쪽/오른쪽 [C0 C1 C2 C3] (없으면 NaN)        W  T7 차로 폭(m, 없으면 NaN)
+%          road   직선 0 · 곡선 1 (보일 때 과거 비중을 고름)
 %          speed (m/s), yaw (rad/s)  자차 운동(없으면 NaN, 자차 운동 보정을 켰을 때만 사용)
 %   P  : lane_post_params_cg() 설정
 % 출력 out (구조체)
@@ -21,7 +22,7 @@ function [S, out] = lane_post_step_cg(S, in, P)
 %   pathState        0 없음 · 1 유효 · 2 유지 · 3 직진 보정 · 4 H 차선 확정      pathAge  유지 경과(초)       pathXMax  경로 유효 최대 X(m)
 %   pathValid        1 = 유효 규칙(R2) 만족                               pathCat  1 H/H · 2 V_H · 3 V_L · 4 L · 5 H 확정 · 0 유효 아님
 %   slewed, c0lim    1 = 속도 제한 / 시작점(C0) 제한이 걸림
-    inF = struct('frame', in.frame, 'dtIn', in.dtIn, 'srcL', in.srcL, 'srcR', in.srcR, 'tl', in.tl, 'tr', in.tr, 'W', in.W);
+    inF = struct('frame', in.frame, 'dtIn', in.dtIn, 'srcL', in.srcL, 'srcR', in.srcR, 'tl', in.tl, 'tr', in.tr, 'W', in.W, 'road', in.road);
     [S.lane, fo] = lane_filter_step_cg(S.lane, inF, P.lane);
     inP = struct('left', fo.left, 'right', fo.right, 'scoreL', fo.scoreL, 'scoreR', fo.scoreR, 'W', fo.W, ...
                  'statusL', fo.statusL, 'statusR', fo.statusR, 'dt', fo.dt, 'speed', in.speed, 'yaw', in.yaw);

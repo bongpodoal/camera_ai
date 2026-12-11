@@ -6,6 +6,7 @@ function ui = view_segments(startFrame, mode)
 %   view_segments([], 'yaw')     직선/곡선 구간을 요레이트 기준(yaw_road_mode)으로 나눠 보기
 %   view_segments(1028, 'yaw35') 3.5 m 판 + 요레이트 기준 구간
 %   view_segments(5081, 'rule')  3.5 m 판에서 판정 기준 시험(A+B) 결과 (bad_rule_test.m 먼저)
+%   view_segments(100, 'weight')  가중치 확정(직선 0.4 · 곡선 0.3) 전 → 후, 분홍 점선 = 반영 전 선
 %   view_segments(1028, 'draw')  3.5 m 판에서 그리는 선만 추정선을 따르는 시험 (draw_only_test.py 먼저)
 %   view_segments(4064, 'mine')  차로 폭을 후처리가 실측한 값으로 바꾼 결과 (분홍 점선 = 기존 T7 폭 경로)
 %   조작: 구간 종류 / 구간 목록 선택, 아래 그래프 클릭 = 그 시각으로 이동, ←→ 1프레임, ↑↓ 이전·다음 구간, 스페이스 = 재생/정지
@@ -16,7 +17,7 @@ VDIR = 'C:\camera_ai\표준영상';
 assert(isfile(fullfile(DATA, 'node_cache.mat')), 'run_pipeline_ver02_6 을 먼저 실행해야 함: %s', DATA);
 Q = load(fullfile(DATA, 'node_cache.mat'), 'R', 'lines'); R = Q.R; lines = Q.lines;
 T = readtable(fullfile(DATA, 'inputs.csv'), 'Encoding', 'UTF-8');
-mine = nargin > 1 && strcmpi(mode, 'mine'); draw = nargin > 1 && strcmpi(mode, 'draw'); rule = nargin > 1 && strcmpi(mode, 'rule'); near = nargin > 1 && any(strcmpi(mode, {'near', 'yaw35', 'draw', 'rule'})); oldPath = lines{3};
+mine = nargin > 1 && strcmpi(mode, 'mine'); draw = nargin > 1 && strcmpi(mode, 'draw'); rule = nargin > 1 && strcmpi(mode, 'rule'); weight = nargin > 1 && strcmpi(mode, 'weight'); near = nargin > 1 && any(strcmpi(mode, {'near', 'yaw35', 'draw', 'rule', 'weight'})); oldPath = lines{3};
 RES = fullfile(fileparts(mfilename('fullpath')), '결과');
 if mine, assert(isfile(fullfile(RES, '내폭_node_cache.mat')), '비교 모드(mine)는 비교 데이터(analysis/결과/*.mat)가 있어야 함'); end
 if mine
@@ -40,6 +41,12 @@ if rule
     if ~init_txt, addpath(fileparts(DATA)); init_lane_node_ver02_6('out/inputs.csv'); end
     txt = evalin('base', 'LN_COND_TEXT'); TR = ["" "D1" "D2" "U1" "U2" "HH" "T0" "G0" "G1" "L0"];
     R.state = r7{6}; R.confidence = r7{7}; R.score_raw = r7{8}; R.transition = reshape(TR(r7{9} + 1), [], 1); R.condition = txt(r7{10});
+end
+chg = [];
+if weight                                                  % 실선 = 반영 후(지금 모델), 분홍 점선 · '전' = 반영 전
+    P = load(fullfile(RES, 'backup_가중치_적용전', 'cache', '앞3p5_node_cache.mat'), 'R', 'lines');
+    nowLR = P.lines(1:2); nowState = P.R.state; nowConf = P.R.confidence;
+    d_ = R.state ~= nowState; chg = find(d_ & ~[false; d_(1:end - 1)]);      % 판정이 달라지기 시작하는 곳
 end
 N = height(R); FPS = 5; t = (R.frame - R.frame(1)) / FPS;
 raw ={T{:, {'tl0', 'tl1', 'tl2', 'tl3'}}, T{:, {'tr0', 'tr1', 'tr2', 'tr3'}}};
@@ -72,6 +79,7 @@ if near, ttl = '구간별 후처리 · 신뢰도 보기 (시험판: 3.5 m 앞 �
 if yawSeg, ttl = '구간별 후처리 · 신뢰도 보기 (직선/곡선 = 요레이트 기준)'; end
 if yawSeg && near, ttl = '구간별 후처리 · 신뢰도 보기 (3.5 m 판 · 직선/곡선 = 요레이트 기준)'; end
 if rule, ttl = '판정 기준 A+B (3.5 m 판): 반영 전 → 반영 후'; end
+if weight, ttl = '가중치 반영 (직선 0.4 · 곡선 0.3): 실선 = 반영 후 · 분홍 점선 = 반영 전 · 흰 점선 = T7'; end
 if draw, ttl = '그리는 선 시험 (3.5 m 판): 실선 = 추정선 먼저 · 분홍 점선 = 지금 · 흰 점선 = T7'; end
 f = figure('Name', ttl, 'NumberTitle', 'off', 'Color', 'w', 'Units', 'pixels', 'Position', [60 60 1400 820], ...
     'MenuBar', 'none', 'ToolBar', 'figure');
@@ -111,6 +119,12 @@ if rule
             'Position', [0.65 + 0.085 * (i - 1) 0.952 0.08 0.04], 'KeyPressFcn', @onKey, 'Callback', @(~, ~) show(g(i) - R.frame(1) + 1));
     end
 end
+if weight
+    uicontrol(f, 'Style', 'pushbutton', 'String', '◀ 이전 판정 차이', 'FontSize', 11, 'Units', 'normalized', ...
+        'Position', [0.66 0.952 0.14 0.04], 'KeyPressFcn', @onKey, 'Callback', @(~, ~) jump(-1));
+    uicontrol(f, 'Style', 'pushbutton', 'String', '다음 판정 차이 ▶', 'FontSize', 11, 'Units', 'normalized', ...
+        'Position', [0.81 0.952 0.14 0.04], 'KeyPressFcn', @onKey, 'Callback', @(~, ~) jump(1));
+end
 set(popKind, 'Callback', @onKind);
 set(popSeg, 'Callback', @onSeg);
 set(sld, 'Callback', @(h, ~) show(round(h.Value)));
@@ -127,8 +141,8 @@ if nargout > 0, ui = struct('figure', f, 'goto', @(fr) show(fr - R.frame(1) + 1)
         set(hImg, 'CData', read(videos{ip}, fr - firstFrame(ip) + 1));
         for i = 1:2, [u, v] = project_(raw{i}(j, :)); set(hRaw(i), 'XData', u, 'YData', v); end
         for i = 1:3, [u, v] = project_(lines{i}(j, :)); set(hPost(i), 'XData', u, 'YData', v); end
-        if (mine || near) && ~draw, [u, v] = project_(oldPath(j, :)); set(hOld, 'XData', u, 'YData', v); end
-        if draw, for i = 1:2, [u, v] = project_(nowLR{i}(j, :)); set(hNow(i), 'XData', u, 'YData', v); end, end
+        if (mine || near) && ~draw && ~weight, [u, v] = project_(oldPath(j, :)); set(hOld, 'XData', u, 'YData', v); end
+        if draw || weight, for i = 1:2, [u, v] = project_(nowLR{i}(j, :)); set(hNow(i), 'XData', u, 'YData', v); end, end
         s = R.state(j);
         set(hState, 'String', sprintf('%s  %.0f', upper(STATE(s)), R.confidence(j)), 'BackgroundColor', SCOL(s, :));
         set(cur, 'Value', t(j));
@@ -166,6 +180,16 @@ if nargout > 0, ui = struct('figure', f, 'goto', @(fr) show(fr - R.frame(1) + 1)
                 end
             end
             info = [add(:); ""; info];
+        elseif weight
+            y = @(c, x) c(1) + x * c(2) + x^2 * c(3) + x^3 * c(4); side = ["왼쪽" "오른쪽"];
+            add = ["★ 가중치 반영: 직선 0.4 · 곡선 0.3"
+                   sprintf("   판정  반영 전: %s %.0f   →   반영 후: %s %.0f", STATE(nowState(j)), nowConf(j), STATE(R.state(j)), R.confidence(j))];
+            for q = 1:2
+                for x = [3.5 8]
+                    add(end + 1) = sprintf("   %s %.1f m 앞:  T7 %.2f · 전 %.2f · 후 %.2f", side(q), x, y(raw{q}(j, :), x), y(nowLR{q}(j, :), x), y(lines{q}(j, :), x)); %#ok<AGROW>
+                end
+            end
+            info = [add(:); ""; info];
         elseif near
             at35 = @(c) c(1) + 3.5 * c(2) + 3.5^2 * c(3) + 3.5^3 * c(4);
             info = ["★ 시험판: 3.5 m 앞 기준"; sprintf("   3.5 m 앞 경로:  현재 %.2f  →  시험 %.2f", at35(oldPath(j, :)), at35(lines{3}(j, :))); ""; info];
@@ -180,6 +204,10 @@ if nargout > 0, ui = struct('figure', f, 'goto', @(fr) show(fr - R.frame(1) + 1)
         drawnow limitrate
     end
 
+    function jump(dir)
+        if dir > 0, q = find(chg > now_, 1); else, q = find(chg < now_, 1, 'last'); end
+        if ~isempty(q), show(chg(q)); end
+    end
     function onKind(h, ~)
         kind = h.Value - 1;
         if kind == 0, list = 1:numel(sa); else, list = find(seg(sa) == kind).'; end

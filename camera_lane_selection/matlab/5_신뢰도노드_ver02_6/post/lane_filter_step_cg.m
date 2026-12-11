@@ -12,6 +12,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
 %           srcL, srcR  T7 차선 출처 코드: 1 = measured/fused(실제 검출) · 2 = predicted(T7 추정, coast) · 0 = 그 외(virtual·없음)
 %           tl, tr  1x4  T7 의 왼쪽/오른쪽 차선 [a0 a1 a2 a3] (없으면 NaN)
 %           W      T7 이 쓴 차로 폭 (없으면 NaN)
+%           road   직선 0 · 곡선 1 (lane_road_mode_step) -> 보일 때 과거 비중 P.PastVisible 의 행을 고름
 %   P   : lane_filter_params_cg() 설정
 % 출력
 %   S   : 갱신된 상태
@@ -19,6 +20,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
 %         shapeState · shapePastW · dt · scoreL/R(차선 점수 0~10, 0 = lost) · v · W
 
     f = in.frame;
+    pv = P.PastVisible(1 + (in.road == 1), :);          % 보일 때 과거 비중 [C0 C1 C2 C3]
     m0 = [in.tl(1), in.tr(1)];
     isRealL = in.srcL == 1;  isRealR = in.srcR == 1;
     isReal = [isRealL, isRealR];
@@ -71,7 +73,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
     for s = 1:2                                                                 % 자기 H 차선 먼저
         if r(s) == 1
             cur(s) = m(s);  ty(s) = 1;
-            [xnew(s), a(s)] = blend_cg(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P);
+            [xnew(s), a(s)] = blend_cg(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P, pv(1));
         end
     end
     for s = 1:2                                                                 % 나머지: V_H > 자기 L > V_L > 없음
@@ -84,7 +86,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
             elseif r(q) == 1 && ~isnan(xnew(q))
                 cur(s) = xnew(q) + sgn * Wuse;  ty(s) = 4;
             end
-            [xnew(s), a(s)] = blend_cg(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P);
+            [xnew(s), a(s)] = blend_cg(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P, pv(1));
         end
     end
 
@@ -227,7 +229,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
             for k = 1:3
                 if t == 1 || t == 3
                     if p == 1 || p == 3
-                        ak = P.ShapePastVisible(k);
+                        ak = pv(k + 1);
                         if sRc(s) > 0, ak = P.RecA; end
                     else
                         ak = P.RecA;
@@ -295,7 +297,7 @@ function [S, out] = lane_filter_step_cg(S, in, P)
     out.v = v;  out.W = Wuse;
 end
 
-function [x, a] = blend_cg(xp, prevSt, v, dt, cur, ty, w, rcs, P)
+function [x, a] = blend_cg(xp, prevSt, v, dt, cur, ty, w, rcs, P, pastC0)
 %#codegen
 % 가중 평균: x = a*(과거 + v*dt) + (1-a)*현재.  prevSt: 1 H, 2 L, 3 V_H, 4 V_L, 0 lost/처음
     a = NaN;
@@ -307,7 +309,7 @@ function [x, a] = blend_cg(xp, prevSt, v, dt, cur, ty, w, rcs, P)
     moved = xp + v * dt;
     if ty == 1 || ty == 3
         if prevSt == 1 || prevSt == 3
-            a = 1 - w;
+            a = pastC0;
             if rcs > 0, a = P.RecA; end
         else
             a = P.RecA;

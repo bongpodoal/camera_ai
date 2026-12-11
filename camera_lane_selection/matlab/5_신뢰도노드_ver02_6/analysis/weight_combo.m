@@ -12,7 +12,7 @@ C = {'지금',                    [0.4 0.4], now,           now
      'B A+곡선 모양 0.5',       [0.4 0.2], now,           [0.5 0.5 0.5]
      'C A+곡선 모양 0.3',       [0.4 0.2], now,           [0.3 0.3 0.3]
      'D A+모양 직선0.4/곡선0.3', [0.4 0.2], [0.4 0.4 0.4], [0.3 0.3 0.3]};
-M = load(fullfile(RES, '모델3개_출력_cache_T7_fcd1223.mat'), 'R');
+M = load(fullfile(RES, 'backup_가중치_적용전', 'cache', '모델3개_출력_cache_T7_fcd1223.mat'), 'R');
 ref = cell(2, 2); X = [3.5 8];
 for j = 1:2, for k = 1:2, ref{j, k} = reference(at(raw{k}, X(j)), src(:, k), 5); end, end
 rows = []; road = [];

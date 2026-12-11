@@ -29,8 +29,9 @@ for i = 1:numel(blocks)
     if predFirst && endsWith(blocks{i}, 'lane_post'), s = pred_first(s); end
     if isfield(opt, 'past') && endsWith(blocks{i}, 'lane_post')
         s = strrep(s, char(13), '');
-        assert(numel(strfind(s, 'a = 1 - w;')) == 1 && numel(strfind(s, 'ak = P.ShapePastVisible(k);')) == 1, '바꿀 줄을 찾지 못함');
-        s = strrep(strrep(s, 'a = 1 - w;', 'a = ln_past(0);'), 'ak = P.ShapePastVisible(k);', 'ak = ln_past(k);');
+        old = 'pv = P.PastVisible(1 + (in.road == 1), :);';
+        assert(numel(strfind(s, old)) == 1, '바꿀 줄을 찾지 못함');
+        s = strrep(s, old, 'pv = [ln_past(0) ln_past(1) ln_past(2) ln_past(3)];');
     end
     if endsWith(blocks{i}, 'signals_and_score')
         for k = 1:size(opt.score, 1)
@@ -88,7 +89,7 @@ for n = 1:N
     LN_ROAD = road;
     [tls, trs] = to_3p5m(tl, tr);
     [sl, sr, rejl, rejr] = c0_jump_reject(valid, srcL, srcR, tls(1), trs(1), road);
-    [left, right, stl, str_, scl, scr, center, path, pstate, slewed, c0lim] = lane_post(valid, frame, sl, sr, tls, trs, W);
+    [left, right, stl, str_, scl, scr, center, path, pstate, slewed, c0lim] = lane_post(valid, frame, sl, sr, tls, trs, W, road);
     [left, right] = back_to_0m(left, right);
     [noLane, lo, ro, co, po, pso] = no_lane_gate(valid, srcL, srcR, left, right, center, path, pstate);
     [raw, row, hh, oneh, geo, lc] = signals_and_score(frame, valid, srcL, srcR, W, I.nCand(n), cp, xr, cf, ...

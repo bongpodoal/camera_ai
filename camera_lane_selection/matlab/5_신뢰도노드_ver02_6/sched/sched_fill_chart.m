@@ -8,7 +8,7 @@ function [ins, outs] = sched_fill_chart(ch, part)
     switch part
         case 'Intake',       ins = sig('frame', S1, 'srcL', S1, 'srcR', S1, 'tl', S4, 'tr', S4);
                              outs = sig('f', S1, 'm', S2, 'r', S2);                                 loc = {'Wk', 'Bus: SM_Wk', 'SM_Wk0'; 'inb', 'Bus: LP_In', 'LP_In0'}; par = {'Pl'};
-        case 'LaneFilter',   ins = sig('f', S1, 'm', S2, 'r', S2, 'dtIn', S1, 'tl', S4, 'tr', S4, 'W', S1);
+        case 'LaneFilter',   ins = sig('f', S1, 'm', S2, 'r', S2, 'dtIn', S1, 'tl', S4, 'tr', S4, 'W', S1, 'road', S1);
                              outs = sig('left', S4, 'right', S4, 'statusL', S1, 'statusR', S1, 'scoreL', S1, 'scoreR', S1, 'dt', S1, 'vL', S1, 'vR', S1, 'Wuse', S1);
                                                                                                       loc = {'Sl', 'Bus: LP_Sl', 'LP_Sl0'; 'Wk', 'Bus: SM_Wk', 'SM_Wk0'; 'inb', 'Bus: LP_In', 'LP_In0'}; par = {'Pl'};
     end
@@ -22,7 +22,7 @@ function [ins, outs] = sched_fill_chart(ch, part)
             ['Wk = sm_work_init();\ninb = lp_in_init();\ninb.frame = frame; inb.srcL = srcL; inb.srcR = srcR;\ninb.tl = tl(:)''; inb.tr = tr(:)'';\nWk = lp_intake(Wk, inb, Pl);\nf = Wk.f;\nm = Wk.m(:);\nr = Wk.r(:);'], false);
     case 'LaneFilter'
         leaf_(ch, 'Estimation', [20 20 560 400], '차선 값 추정(시간 간격 · 이상값 방어 · C0) · 전이 조건 계산', ...
-            ['Wk = sm_work_init(); Wk.active = true;\nWk.f = f; Wk.m = m(:)''; Wk.r = r(:)'';\ninb = lp_in_init();\ninb.frame = f; inb.dtIn = dtIn; inb.tl = tl(:)''; inb.tr = tr(:)''; inb.W = W;\n' ...
+            ['Wk = sm_work_init(); Wk.active = true;\nWk.f = f; Wk.m = m(:)''; Wk.r = r(:)'';\ninb = lp_in_init();\ninb.frame = f; inb.dtIn = dtIn; inb.tl = tl(:)''; inb.tr = tr(:)''; inb.W = W; inb.road = road;\n' ...
              '[Sl, Wk] = lp_timebase(Sl, Wk, inb, Pl);\n[Sl, Wk] = lp_outlier(Sl, Wk, Pl);\nWk = lp_estimate(Sl, Wk, inb, Pl);\nWk = sm_lane_conditions(Sl, Wk, Pl);'], false);
         lt = box_(ch, 'LaneTracking', [620 20 2440 840], '차선 추적 상태 머신 (왼쪽 / 오른쪽)');
         lane_machine_(lt, 'LeftLane', [650 80 1170 740], 1, 'Wk.isLost(1)', 'Wk.isH(1)', 'Wk.isL(1)', 'Wk.isVH(1)', 'Wk.isVL(1)');

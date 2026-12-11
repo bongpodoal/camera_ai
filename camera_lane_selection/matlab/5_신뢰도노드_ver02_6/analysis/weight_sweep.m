@@ -16,7 +16,7 @@ for p = 0:0.1:0.9, C(end+1, :) = {"모양", NOW0, NOW0, [p p p]}; end %#ok<AGROW
 for a = [0.2 0.4 0.6], for b = [0.2 0.4 0.6], C(end+1, :) = {"직선곡선", a, b, NOWS}; end, end %#ok<AGROW>
 
 % ---- 지금 값이 모델 출력과 같은지 확인
-M = load(fullfile(RES, '모델3개_출력_cache_T7_fcd1223.mat'), 'R');
+M = load(fullfile(RES, 'backup_가중치_적용전', 'cache', '모델3개_출력_cache_T7_fcd1223.mat'), 'R');
 base = run_(NOW0, NOW0, NOWS, CD); bad = 0;
 for i = 1:15, x = base{i}; y = M.R{2}{i}; bad = bad + nnz(~(abs(x - y) <= 1e-9 | (isnan(x) & isnan(y)))); end
 fprintf('CHECK 지금 값: 모델 출력과 다른 값 %d개\n', bad);

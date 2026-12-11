@@ -21,7 +21,7 @@ for q = 1:size(pairs, 1)
     if isfile(f), fprintf('있음: %s\n', f); continue; end
     bdclose('all'); load_system(fullfile(MODEL, [m '.slx']));
     c = sfroot().find('-isa', 'Stateflow.EMChart', 'Path', [m '/lane_node/1_후처리/lane_post']); s = c.Script;
-    a1 = 'P.Strength = 0.6;'; a2 = 'a = 1 - w;';
+    a1 = 'P.Strength = 0.6;'; a2 = 'a = pastC0;';
     assert(count(s, a1) == 1 && count(s, a2) == 1, '바꿀 줄을 찾지 못함');
     s = strrep(s, a1, sprintf('P.Strength = %.17g;  P.VisPast = %.17g;', pu, pv)); s = strrep(s, a2, 'a = P.VisPast;');
     c.Script = s;

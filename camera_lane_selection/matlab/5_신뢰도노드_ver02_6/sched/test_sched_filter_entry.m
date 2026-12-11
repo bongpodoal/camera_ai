@@ -13,11 +13,11 @@ for k = 1:N
     rm = road_mode_judge(1, T.srcL(k), T.srcR(k), tl(k, :).', tr(k, :).');
     [sL, sR] = c0_jump_reject(1, T.srcL(k), T.srcR(k), a(1), b(1), rm);
     if useMex
-        [l, r, stL, stR, scL, scR, dt, Wu] = sched_filter_entry_mex(T.frame(k), sL, sR, a, b, T.W(k));
+        [l, r, stL, stR, scL, scR, dt, Wu] = sched_filter_entry_mex(T.frame(k), sL, sR, a, b, T.W(k), rm);
     else
-        [l, r, stL, stR, scL, scR, dt, Wu] = sched_filter_entry(T.frame(k), sL, sR, a, b, T.W(k));
+        [l, r, stL, stR, scL, scR, dt, Wu] = sched_filter_entry(T.frame(k), sL, sR, a, b, T.W(k), rm);
     end
-    [Sc, o] = lane_filter_step_cg(Sc, struct('frame', T.frame(k), 'dtIn', NaN, 'srcL', sL, 'srcR', sR, 'tl', a.', 'tr', b.', 'W', T.W(k)), Pc);
+    [Sc, o] = lane_filter_step_cg(Sc, struct('frame', T.frame(k), 'dtIn', NaN, 'srcL', sL, 'srcR', sR, 'tl', a.', 'tr', b.', 'W', T.W(k), 'road', rm), Pc);
     x = [l; r; stL; stR; scL; scR; dt; Wu];
     y = [o.left(:); o.right(:); o.statusL; o.statusR; o.scoreL; o.scoreR; o.dt; o.W];
     d = abs(x - y); d(isnan(x) & isnan(y)) = 0;

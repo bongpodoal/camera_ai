@@ -61,7 +61,7 @@ p = @(name) [name '/1'];
 feed(g, 'tl_C0', {p('tl')}); feed(g, 'tr_C0', {p('tr')});
 feed(g, 'road_mode_judge', {p('valid'), p('srcL'), p('srcR'), p('tl'), p('tr')});
 feed(g, 'C0_jump_reject', {p('valid'), p('srcL'), p('srcR'), 'tl_C0/1', 'tr_C0/1', 'road_mode_judge/1'});
-feed(g, 'lane_post', {p('valid'), p('frame'), 'C0_jump_reject/1', 'C0_jump_reject/2', p('tl'), p('tr'), p('W')});
+feed(g, 'lane_post', {p('valid'), p('frame'), 'C0_jump_reject/1', 'C0_jump_reject/2', p('tl'), p('tr'), p('W'), 'road_mode_judge/1'});
 src1 = [arrayfun(@(k) sprintf('lane_post/%d', k), 1:11, 'UniformOutput', false), ...
         {'road_mode_judge/1', 'C0_jump_reject/3', 'C0_jump_reject/4'}];
 for i = 1:numel(out1), feed(g, out1{i}, src1(i)); end

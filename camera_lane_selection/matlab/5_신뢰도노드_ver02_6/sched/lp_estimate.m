@@ -17,7 +17,7 @@ function Wk = lp_estimate(S, Wk, in, P)
     for s = 1:2
         if r(s) == 1
             cur(s) = m(s);  ty(s) = 1;
-            [xnew(s), a(s)] = lp_blend(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P);
+            [xnew(s), a(s)] = lp_blend(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P, in.road);
         end
     end
     for s = 1:2
@@ -30,13 +30,13 @@ function Wk = lp_estimate(S, Wk, in, P)
             elseif r(q) == 1 && ~isnan(xnew(q))
                 cur(s) = xnew(q) + sgn * Wuse;  ty(s) = 4;
             end
-            [xnew(s), a(s)] = lp_blend(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P);
+            [xnew(s), a(s)] = lp_blend(xo(s), st(s), v, dt, cur(s), ty(s), P.Strength, rc(s), P, in.road);
         end
     end
     Wk.isG1 = isG1;  Wk.Wuse = Wuse;  Wk.cur = cur;  Wk.ty = ty;  Wk.xnew = xnew;  Wk.a = a;
 end
 
-function [x, a] = lp_blend(xp, prevSt, v, dt, cur, ty, w, rcs, P)
+function [x, a] = lp_blend(xp, prevSt, v, dt, cur, ty, w, rcs, P, road)
 %#codegen
     a = NaN;
     if prevSt == 0
@@ -47,7 +47,8 @@ function [x, a] = lp_blend(xp, prevSt, v, dt, cur, ty, w, rcs, P)
     moved = xp + v * dt;
     if ty == 1 || ty == 3
         if prevSt == 1 || prevSt == 3
-            if ty == 1, a = P.C0PastVisReal; else, a = P.C0PastVisVirtual; end     % 실제 검출(H) / 가상(V_H) 보일 때 과거 비중
+            rd = 1 + (road == 1);                                                 % 직선 / 곡선
+            if ty == 1, a = P.PastVisReal(rd, 1); else, a = P.PastVisVirtual(rd, 1); end     % 실제 검출(H) / 가상(V_H) 보일 때 과거 비중
             if rcs > 0, a = P.RecA; end
         else
             a = P.RecA;

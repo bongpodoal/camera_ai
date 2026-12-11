@@ -32,7 +32,7 @@ e = [g '/sched_post'];
 add_block('simulink/Ports & Subsystems/Enabled Subsystem', e);
 delete_line(e, 'In1/1', 'Out1/1'); delete_block([e '/In1']); delete_block([e '/Out1']);
 set_param([e '/Enable'], 'StatesWhenEnabling', 'held');
-ins = {'frame', 'srcL', 'srcR', 'tl', 'tr', 'W'};
+ins = {'frame', 'srcL', 'srcR', 'tl', 'tr', 'W', 'road'};
 outs = {'left', 'right', 'status_l', 'status_r', 'score_l', 'score_r', 'center', 'path', 'path_state', 'slewed', 'c0lim'};
 for i = 1:numel(ins), add_block('simulink/Sources/In1', [e '/' ins{i}]); end
 for i = 1:numel(outs), add_block('simulink/Sinks/Out1', [e '/' outs{i}]); end
@@ -57,7 +57,7 @@ L = @(a, b) add_line(e, a, b, 'autorouting', 'smart');
 for i = 1:5, L([ins{i} '/1'], sprintf('Intake/%d', i)); end
 % LaneFilter(f, m, r, dtIn, tl, tr, W) -> left right statusL statusR scoreL scoreR dt vL vR Wuse
 for i = 1:3, L(sprintf('Intake/%d', i), sprintf('LaneFilter/%d', i)); end
-L('dtIn/1', 'LaneFilter/4'); L('tl/1', 'LaneFilter/5'); L('tr/1', 'LaneFilter/6'); L('W/1', 'LaneFilter/7');
+L('dtIn/1', 'LaneFilter/4'); L('road/1', 'LaneFilter/8'); L('tl/1', 'LaneFilter/5'); L('tr/1', 'LaneFilter/6'); L('W/1', 'LaneFilter/7');
 L('LaneFilter/1', 'back_to_0m/1'); L('LaneFilter/2', 'back_to_0m/2');
 L('back_to_0m/1', 'left/1'); L('back_to_0m/2', 'right/1');
 for i = 3:6, L(sprintf('LaneFilter/%d', i), [outs{i} '/1']); end
@@ -76,7 +76,7 @@ c = rt.find('-isa', 'Stateflow.EMChart', 'Path', [g '/valid_gate']); c.Script = 
 G = @(a, b) add_line(g, a, b, 'autorouting', 'smart');
 G('valid/1', 'is_valid/1'); G('is_valid/1', 'sched_post/Enable');
 G('frame/1', 'sched_post/1'); G('C0_jump_reject/1', 'sched_post/2'); G('C0_jump_reject/2', 'sched_post/3');
-G('to_3p5m/1', 'sched_post/4'); G('to_3p5m/2', 'sched_post/5'); G('W/1', 'sched_post/6');
+G('to_3p5m/1', 'sched_post/4'); G('to_3p5m/2', 'sched_post/5'); G('W/1', 'sched_post/6'); G('road_mode_judge/1', 'sched_post/7');
 G('valid/1', 'valid_gate/1');
 for i = 1:numel(outs)
     G(sprintf('sched_post/%d', i), sprintf('valid_gate/%d', i + 1));
