@@ -5,6 +5,7 @@ function [A, code] = node_replay(x0, predFirst, opt)
 %   A         : 모델 출력 15개 (left right center path path_state state confidence score_raw transition cond_row geo lc rej_l rej_r road_mode)
 %   code      : 계산에 쓴 코드 전체 (캐시 확인용)
 %   opt       : 판정 기준 시험용. opt.score = 점수 코드에서 바꿀 {옛 줄, 새 줄} 목록 · opt.geoOff = 방향 어긋남(바로 Bad)에서 뺄 점수표 행
+%               opt.past = 보일 때(H · V_H) 과거 비중 시험: .c0 = [직선 곡선] · .shape = [직선 C1 C2 C3; 곡선 C1 C2 C3] (직선·곡선은 노드의 road_mode)
 if nargin < 2, predFirst = false; end
 if nargin < 3, opt = struct('score', {cell(0, 2)}, 'geoOff', []); end
 HERE = fileparts(mfilename('fullpath')); H = fileparts(HERE);
@@ -26,6 +27,11 @@ for i = 1:numel(blocks)
     nShift = nShift + numel(regexp(s, 'ln_shift\([\w.]+, -?3\.5\)'));
     s = regexprep(s, 'ln_shift\(([\w.]+), (-?)3\.5\)', 'ln_shift($1, $2ln_x0())');
     if predFirst && endsWith(blocks{i}, 'lane_post'), s = pred_first(s); end
+    if isfield(opt, 'past') && endsWith(blocks{i}, 'lane_post')
+        s = strrep(s, char(13), '');
+        assert(numel(strfind(s, 'a = 1 - w;')) == 1 && numel(strfind(s, 'ak = P.ShapePastVisible(k);')) == 1, '바꿀 줄을 찾지 못함');
+        s = strrep(strrep(s, 'a = 1 - w;', 'a = ln_past(0);'), 'ak = P.ShapePastVisible(k);', 'ak = ln_past(k);');
+    end
     if endsWith(blocks{i}, 'signals_and_score')
         for k = 1:size(opt.score, 1)
             assert(numel(strfind(s, opt.score{k, 1})) == 1, '바꿀 줄을 찾지 못함: %s', opt.score{k, 1});
@@ -38,6 +44,11 @@ for i = 1:numel(blocks)
     code = [code s]; %#ok<AGROW>
 end
 assert(nShift == 6, '3.5 를 바꾼 곳이 6곳이 아님: %d', nShift);
+if isfield(opt, 'past')
+    global LN_PAST LN_ROAD %#ok<GVMIS,TLEV>
+    LN_PAST = [opt.past.c0(:) opt.past.shape]; LN_ROAD = 0;      % 행: 직선 · 곡선, 열: C0 C1 C2 C3
+    write_text(fullfile(gen, 'ln_past.m'), sprintf('function a = ln_past(k)\nglobal LN_PAST LN_ROAD\na = LN_PAST(1 + (LN_ROAD == 1), k + 1);\nend\n'));
+end
 write_text(fullfile(gen, 'ln_x0.m'), sprintf('function v = ln_x0()\nglobal LN_X0\nv = LN_X0;\nend\n'));
 close_system(m, 0);
 addpath(gen); rehash;
@@ -60,7 +71,7 @@ s = strrep(s, old, new);
 end
 
 function R = run_one(x0, I, LN_V, LN_GEO)
-global LN_X0
+global LN_X0 LN_ROAD
 clear road_mode_judge c0_jump_reject lane_post signals_and_score confidence_update no_lane_gate
 clear lane_road_mode_step lane_post_entry
 clear functions %#ok<CLFUNC>
@@ -74,6 +85,7 @@ for n = 1:N
     [valid, tl, tr, cp, xr, cf] = input_adapter(I.valid(n), I.tl(n, :).', I.tr(n, :).', I.candP(:, :, n), I.candXr(:, :, n), I.candConf(:, n));
     frame = I.frame(n); srcL = I.srcL(n); srcR = I.srcR(n); W = I.W(n);
     road = road_mode_judge(valid, srcL, srcR, tl, tr);
+    LN_ROAD = road;
     [tls, trs] = to_3p5m(tl, tr);
     [sl, sr, rejl, rejr] = c0_jump_reject(valid, srcL, srcR, tls(1), trs(1), road);
     [left, right, stl, str_, scl, scr, center, path, pstate, slewed, c0lim] = lane_post(valid, frame, sl, sr, tls, trs, W);
