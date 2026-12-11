@@ -78,6 +78,8 @@ for s = 1:2, if ~isH(s), jS(s) = NaN; end, end
 prevYL = yL; prevYR = yR;
 dC1 = abs(left(2) - right(2)); dC2 = abs(left(3) - right(3));
 aC0 = abs(path(1)); aC1 = abs(path(2)); kap = abs(2 * path(3));
+% 경로 방향은 좌우 선의 가운데로 판정: 경로 시작점 제한이 걸리면 경로만 꺾여 방향이 커지기 때문 (2026-12-11)
+if isfinite(center(2)), aC1 = abs(center(2)); end
 
 ps = path_state; if isnan(ps), ps = 0; end
 

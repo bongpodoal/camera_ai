@@ -44,6 +44,9 @@ easy = [easy
     "차로 폭이 3.0 m 미만 또는 5.0 m 이상인 상태가 3프레임째부터 계속 (ver02)"];
 GEO = contains(easy, ["경로 옆 거리", "좌우 방향 차이", "경로 방향", "경로 휘어짐"]) & V < 60 ...
       & ~contains(easy, "경로 방향이 0.15 이상 0.3 미만인 상태가 11프레임째부터");
+% 경로 옆 거리(125·126행)는 점수만 낮추고, 바로 Bad(방향 어긋남)로는 보내지 않음 (2026-12-11)
+assert(all(startsWith(easy(125:126), "경로 옆 거리")), '점수표 행 순서가 다름');
+GEO(125:126) = false;
 assignin('base', 'LN_V', V);
 assignin('base', 'LN_GEO', double(GEO));
 assignin('base', 'LN_COND_TEXT', easy);

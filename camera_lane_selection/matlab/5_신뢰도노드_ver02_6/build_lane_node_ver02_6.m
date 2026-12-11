@@ -43,7 +43,7 @@ out2 = {'score_raw', 'cond_row', 'geo', 'lc', 'mode', 'confidence', 'miss'};
 in3 = {'mode', 'confidence', 'miss'};
 out3 = {'state', 'transition'};
 stage(node, S1, in1, out1, [380 40 540 360], 'orange');
-stage(node, S2, in2, out2, [700 40 880 620], 'yellow');
+stage(node, S2, [in2, {'no_lane'}], out2, [700 40 880 620], 'yellow');
 stage(node, S3, in3, out3, [1040 240 1180 340], 'green');
 
 % ① 후처리: 직선/곡선 판정 → C0 튐 거절 → 차선 필터·가상 차선·중앙선·경로
@@ -77,7 +77,7 @@ for nm = ["LN_V", "LN_GEO"]
 end
 % signals_and_score 입력 (함수 인자 순서 = in2). srcL·srcR 은 튐 거절 전 T7 값
 feed(g, 'signals_and_score', cellfun(p, in2, 'UniformOutput', false));
-feed(g, 'confidence_update', {p('valid'), 'signals_and_score/1', 'signals_and_score/3', 'signals_and_score/4', 'signals_and_score/5', 'signals_and_score/6'});
+feed(g, 'confidence_update', {p('valid'), 'signals_and_score/1', 'signals_and_score/3', 'signals_and_score/4', 'signals_and_score/5', 'signals_and_score/6', p('no_lane')});
 src2 = {'signals_and_score/1', 'signals_and_score/2', 'signals_and_score/5', 'signals_and_score/6', ...
         'confidence_update/1', 'confidence_update/2', 'confidence_update/3'};
 for i = 1:numel(out2), feed(g, out2{i}, src2(i)); end
@@ -88,6 +88,9 @@ chart = make_chart(g, [200 40 400 180]);
 feed(g, chart, cellfun(p, in3, 'UniformOutput', false));
 feed(g, 'state', {[chart '/1']}); feed(g, 'transition', {[chart '/2']});
 
+% 차선 없음: T7 이 선을 하나도 안 주면 상태 판정에 알리고 선·경로 출력을 비움
+mf(node, 'no_lane_gate', 'fcn_no_lane.m', [920 380 1060 560]);
+
 % ---- 노드 안 연결
 A = @(k) sprintf('input_adapter/%d', k);      % 1 valid · 2 tl · 3 tr · 4 cp · 5 xr · 6 cf
 o1 = @(nm) sprintf('%s/%d', S1, find(strcmp(out1, nm)));
@@ -95,10 +98,11 @@ o2 = @(nm) sprintf('%s/%d', S2, find(strcmp(out2, nm)));
 feed(node, 'input_adapter', {p('valid'), p('tl'), p('tr'), p('candP'), p('candXr'), p('candConf')});
 feed(node, S1, {A(1), p('frame'), p('srcL'), p('srcR'), A(2), A(3), p('W')});
 feed(node, S2, [{p('frame'), A(1), p('srcL'), p('srcR'), p('W'), p('nCand'), A(4), A(5), A(6)}, ...
-    cellfun(o1, out1(1:11), 'UniformOutput', false)]);
+    cellfun(o1, out1(1:11), 'UniformOutput', false), {'no_lane_gate/1'}]);
+feed(node, 'no_lane_gate', {A(1), p('srcL'), p('srcR'), o1('left'), o1('right'), o1('center'), o1('path'), o1('path_state')});
 feed(node, S3, {o2('mode'), o2('confidence'), o2('miss')});
-from = struct('left', o1('left'), 'right', o1('right'), 'center', o1('center'), 'path', o1('path'), ...
-    'path_state', o1('path_state'), 'state', [S3 '/1'], 'confidence', o2('confidence'), 'score_raw', o2('score_raw'), ...
+from = struct('left', 'no_lane_gate/2', 'right', 'no_lane_gate/3', 'center', 'no_lane_gate/4', 'path', 'no_lane_gate/5', ...
+    'path_state', 'no_lane_gate/6', 'state', [S3 '/1'], 'confidence', o2('confidence'), 'score_raw', o2('score_raw'), ...
     'transition', [S3 '/2'], 'cond_row', o2('cond_row'), 'geo', o2('geo'), 'lc', o2('lc'), ...
     'rej_l', o1('rej_l'), 'rej_r', o1('rej_r'), 'road_mode', o1('road_mode'));
 for i = 1:numel(outs), feed(node, outs{i}, {from.(outs{i})}); end
@@ -214,9 +218,11 @@ j = Stateflow.Junction(ch); j.Position.Center = [20 400]; j.Position.Radius = 7;
 t = Stateflow.Transition(ch); t.Destination = j; t.DestinationOClock = 9; t.SourceEndpoint = [-30 400]; t.MidPoint = [-8 400];
 trans(ch, j, bad,  '[mode == 2]{tr = 8;}', 5, 9,   [150 470], [20 475]);
 trans(ch, j, bad,  '[mode == 3]{tr = 7;}', 6, 8,   [90 560],  [20 590]);
+trans(ch, j, bad,  '[mode == 5]{tr = 9;}', 4, 10,  [200 440], [90 440]);
 trans(ch, j, good, '{tr = 0;}',            0, 7,   [40 300],  [-30 300]);
 
-% tr: 1 D1 · 2 D2 · 3 U1 · 4 U2 · 5 HH · 6 T0 · 7 G0 · 8 G1   (만든 순서 = 우선순위)
+% tr: 1 D1 · 2 D2 · 3 U1 · 4 U2 · 5 HH · 6 T0 · 7 G0 · 8 G1 · 9 L0   (만든 순서 = 우선순위)
+trans(ch, cam, bad,  sprintf('%% L0 차선 없음\n[mode == 5]{tr = 9;}'), 7.6, 10.5, [180 450], [20 300]);
 trans(ch, cam, bad,  sprintf('%% T0 후처리 끊김\n[mode == 0 && miss >= 2]{tr = 6;}'), 7.2, 11,   [250 450], [100 335]);
 trans(ch, cam, bad,  sprintf('%% G1 차선 변경\n[mode == 2]{tr = 8;}'),     6.7, 11.5, [330 450], [145 385]);
 trans(ch, cam, bad,  sprintf('%% G0 방향 어긋남\n[mode == 3]{tr = 7;}'),        6.2, 0,    [450 450], [255 435]);

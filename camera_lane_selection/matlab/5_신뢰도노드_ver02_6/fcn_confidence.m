@@ -1,9 +1,11 @@
-function [mode, c, miss] = confidence_update(valid, score_raw, hh, oneh, geo, lc)
+function [mode, c, miss] = confidence_update(valid, score_raw, hh, oneh, geo, lc, no_lane)
 % 신뢰도 갱신 (상태기 ver02_6 에서 상태와 무관한 부분). 상태 전환은 다음 Stateflow 차트가 함
-%   mode: 0 후처리 결과 없음 · 1 H/H · 2 G1 차선 변경 · 3 G0 방향 어긋남 · 4 보통
+%   mode: 0 후처리 결과 없음 · 1 H/H · 2 G1 차선 변경 · 3 G0 방향 어긋남 · 4 보통 · 5 차선 없음
 persistent cc m noH wasGood
 if isempty(cc), cc = 100; m = 0; noH = 0; wasGood = false; end
-if valid ~= 1
+if no_lane   % T7 이 선을 하나도 주지 않은 상태 3프레임째부터: 상태기가 바로 Bad (2026-12-11)
+    m = 0; cc = min(cc, 59); mode = 5; noH = 3; wasGood = false;
+elseif valid ~= 1
     m = m + 1; mode = 0;
 elseif hh
     m = 0; cc = 100; mode = 1; noH = 0; wasGood = false;

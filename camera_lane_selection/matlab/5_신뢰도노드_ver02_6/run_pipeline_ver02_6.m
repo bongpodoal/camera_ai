@@ -88,7 +88,7 @@ else
     set_param(mdl, 'InitFcn', '');                         % 녹화 데이터로 덮어쓰지 않게 (저장 안 함)
     o = sim(mdl); close_system(mdl, 0); clear back
     g = @(nm) double(squeeze(o.get(['out_' nm])));
-    txt = evalin('base', 'LN_COND_TEXT'); TR = ["" "D1" "D2" "U1" "U2" "HH" "T0" "G0" "G1"];
+    txt = evalin('base', 'LN_COND_TEXT'); TR = ["" "D1" "D2" "U1" "U2" "HH" "T0" "G0" "G1" "L0"];
     R = table(A(:, 1), g('state'), g('confidence'), g('score_raw'), reshape(TR(g('transition') + 1), [], 1), txt(g('cond_row')), ...
         C.n, A(:, 3), A(:, 4), A(:, 13), g('road_mode'), g('path_state'), ...
         'VariableNames', {'frame', 'state', 'confidence', 'score_raw', 'transition', 'condition', 'nCand', 'srcL', 'srcR', 'W', 'road_mode', 'path_state'});
